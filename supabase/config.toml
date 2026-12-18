@@ -1,0 +1,8 @@
+project_id = "afterhours-truth-or-dare"
+
+[auth]
+enabled = true
+
+[auth.rate_limit]
+email_sent = 2
+sms_sent = 2
