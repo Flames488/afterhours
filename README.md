@@ -41,6 +41,14 @@ npm run build
 npm run preview
 ```
 
+## Automated tests
+
+```bash
+npm test
+```
+
+The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty categories and custom prompt validation.
+
 ## Features
 - **Pass & Play:** local-only game flow, 2–10 players, handoff, categories, prompt no-repeat protection, skip, custom prompts and optional adult content.
 - **Online:** create/join private 8-character rooms, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.
@@ -49,7 +57,7 @@ npm run preview
 ## Important limitations / launch checklist
 - Guest identity is stored in the browser's Supabase Auth session. Clearing site data or changing browser/device loses that guest identity. Players should keep the same browser session to reconnect.
 - The app currently uses Postgres Changes for room synchronization. It is suitable for an initial small launch; Supabase recommends Broadcast for higher-scale realtime systems.
-- A room's 24-hour expiry blocks new joins, but automatic deletion/cleanup is not configured. Add a scheduled cleanup job before significant public usage.
+- A room's 24-hour expiry blocks new joins. The migration includes `cleanup_expired_game_rooms()`; add an hourly scheduled job before significant public usage.
 - Adult consent is a per-device UI opt-in and cannot prove a player's age. Do not present it as age verification. Keep adult mode off unless all participants are adults.
 - Custom prompts have length/type validation but no human moderation queue. The host should review prompts and players can skip anything.
 - No answers, images, audio or video are stored. Do not add those without a separate privacy/security review.

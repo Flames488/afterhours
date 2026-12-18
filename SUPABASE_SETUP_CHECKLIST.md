@@ -52,3 +52,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_your_public_key
 9. Test a custom prompt and test 18+ only after every player has opted in.
 
 If a room update does not arrive immediately, the app also refreshes room state every seven seconds. If the browser loses its network, restore the same browser session; anonymous guest identity is not recoverable after site data is cleared or on a different device.
+
+## F. Optional scheduled cleanup
+1. Use Supabase Cron (or pg_cron) to call `select public.cleanup_expired_game_rooms();` hourly.
+2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after migration and review the returned failures.

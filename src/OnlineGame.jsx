@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, Globe2, LoaderCircle, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, fetchRoom, joinRoom, selectPrompt, setReady, setAdultConsent, startRoom, subscribeRoom, updateRoomSettings, leaveRoom } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, joinRoom, removePlayer, selectPrompt, setReady, setAdultConsent, startRoom, subscribeRoom, updateRoomSettings, leaveRoom } from './lib/onlineApi';
+import { validateCustomPrompt } from './lib/gameEngine';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -48,7 +49,7 @@ export default function OnlineGame({ onBack }) {
   useEffect(() => {
     if (!roomId) return;
     let active = true;
-    const load = async () => { try { const r = await fetchRoom(roomId); if(active){setRoom(r.room);setPlayers(r.players);setCustom(r.custom);setScreen(r.room.status==='waiting'?'lobby':r.room.status==='finished'?'finished':'game');} } catch(e){ if(active)setError(e.message); } };
+    const load = async () => { try { const r = await fetchRoom(roomId); if(active){setRoom(r.room);setPlayers(r.players);setCustom(r.custom);setScreen(r.room.status==='waiting'?'lobby':r.room.status==='finished'?'finished':'game');} } catch(e){ if(active){setError(e.message);if(/expired/i.test(e.message)){setScreen('finished');localStorage.removeItem('afterhours-online-room');}} } };
     load();
     const unsubscribe = subscribeRoom(roomId, () => load().catch(e=>active&&setError(e.message)));
     const poll = window.setInterval(() => load().catch(()=>{}), 7000);
@@ -90,11 +91,12 @@ export default function OnlineGame({ onBack }) {
     const available = [...base,...extra].filter(x=>!used.has(x.text));
     if(!available.length){setError('No unused prompts remain in this category. Choose another category.');return;}
     const chosen = available[Math.floor(Math.random()*available.length)];
-    await run(async()=>{await selectPrompt(roomId,{type,category,prompt:chosen.text});await refresh();setScreen('game');},'Prompt selected.');
+    await run(async()=>{await selectPrompt(roomId,{type,category,prompt:chosen.text,turnNumber:room.turn_number});await refresh();setScreen('game');},'Prompt selected.');
   };
-  const next = async () => run(async()=>{await advanceTurn(roomId);await refresh();},'Next turn.');
+  const next = async () => run(async()=>{await advanceTurn(roomId,room.turn_number);await refresh();},'Next turn.');
   const addCustom = async () => {
-    if(!customText.trim()) return;
+    const validationError = validateCustomPrompt(customText);
+    if(validationError){setError(validationError);return;}
     const result = await run(async()=>{await addRoomPrompt(roomId,{type:customType,category:customCategory,prompt:customText.trim()});await refresh();},'Custom prompt added to this room.');
     if(result !== undefined){setCustomText('');setCustomOpen(false);}
   };
@@ -114,22 +116,23 @@ export default function OnlineGame({ onBack }) {
       <div className="setting-row"><div><b>Allow 18+ category</b><small>Room-level setting; each player must also opt in</small></div><button className={'switch '+(allowAdult?'on':'')} onClick={()=>setAllowAdult(!allowAdult)}><i/></button></div>
       <div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button className={'switch '+(allowCustom?'on':'')} onClick={()=>setAllowCustom(!allowCustom)}><i/></button></div>
       <button className="primary-btn full" disabled={loading||!name.trim()} onClick={makeRoom}>{loading?<LoaderCircle className="spin" size={17}/>:<Plus size={17}/>} Create private room</button>
-      <div className="join-box"><label>HAVE A ROOM CODE?</label><input value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,8))} placeholder="8-CHARACTER CODE" maxLength={8}/><button className="secondary-btn full" disabled={loading||!name.trim()||code.length!==8} onClick={enterRoom}>Join room <ArrowRight size={16}/></button></div>
+      <div className="join-box"><label>HAVE A ROOM CODE?</label><input value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8))} placeholder="8-CHARACTER CODE" maxLength={8}/><button className="secondary-btn full" disabled={loading||!name.trim()||code.length!==8} onClick={enterRoom}>Join room <ArrowRight size={16}/></button></div>
     </>}
     {screen==='lobby' && room && <>
       <h2>Waiting for<br/><span>your crew.</span></h2>
       <div className="room-code-box"><small>SHARE THIS ROOM CODE</small><strong>{room.code}</strong><button onClick={copy}><Copy size={16}/> Copy code</button></div>
-      <div className="lobby-players">{playerOrder.map((p,i)=><div className="player-row" key={p.id}><span className="avatar">{p.avatar}</span><div className="player-info"><b>{p.display_name} {p.user_id===userId?'(You)':''}</b><small>{p.is_host?'Host':'Player '+(i+1)}</small></div><span className="ready-tag"><Check size={13}/>{p.is_ready?'Ready':'Not ready'}</span></div>)}</div>
+      <div className="lobby-players">{playerOrder.map((p,i)=><div className="player-row" key={p.id}><span className="avatar">{p.avatar}</span><div className="player-info"><b>{p.display_name} {p.user_id===userId?'(You)':''}</b><small>{p.is_host?'Host':'Player '+(i+1)}</small></div><span className="ready-tag"><Check size={13}/>{p.is_ready?'Ready':'Not ready'}</span>{host&&!p.is_host&&<button className="remove-btn" aria-label={`Remove ${p.display_name}`} onClick={()=>run(async()=>{await removePlayer(roomId,p.id);await refresh();},`${p.display_name} removed.`)}><X size={15}/></button>}</div>)}</div>
       <p className="muted tiny-note"><Users size={14}/> {players.length}/10 players · {players.length<2?'Need at least 2 players to start.':'Everyone must be ready.'}</p>
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow 18+ category</b><small>Every player must opt in separately</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></div>}
       <button className="primary-btn full" disabled={loading||me?.is_ready} onClick={doReady}>{me?.is_ready?'You are ready':'I am ready'} <Check size={16}/></button>
       {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}><RefreshCw size={16}/> Start game</button>}
+      {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
       <div className="game-top"><div className="turn-chip">ROUND IN PROGRESS <span>· TURN {room.turn_number}</span></div><span className="ready-tag">{players.length} PLAYERS</span></div>
-      {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div></div>}
+      {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2><div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>

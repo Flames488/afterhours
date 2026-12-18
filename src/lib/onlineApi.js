@@ -13,10 +13,12 @@ export async function updateRoomSettings(roomId, allowAdult, allowCustom) { retu
 export async function leaveRoom(roomId) { return rpc('leave_game_room', { p_room_id: roomId }); }
 export async function startRoom(roomId) { return rpc('start_game_room', { p_room_id: roomId }); }
 export async function setAdultConsent(roomId, optIn) { return rpc('set_player_adult_consent', { p_room_id: roomId, p_opt_in: optIn }); }
-export async function selectPrompt(roomId, { type, category, prompt }) {
-  return rpc('select_game_prompt', { p_room_id: roomId, p_type: type, p_category: category, p_prompt: prompt });
+export async function selectPrompt(roomId, { type, category, prompt, turnNumber }) {
+  return rpc('select_game_prompt', { p_room_id: roomId, p_type: type, p_category: category, p_prompt: prompt, p_expected_turn: turnNumber });
 }
-export async function advanceTurn(roomId) { return rpc('advance_game_turn', { p_room_id: roomId }); }
+export async function advanceTurn(roomId, turnNumber) { return rpc('advance_game_turn', { p_room_id: roomId, p_expected_turn: turnNumber }); }
+export async function removePlayer(roomId, playerId) { return rpc('remove_game_player', { p_room_id: roomId, p_player_id: playerId }); }
+export async function endRoom(roomId) { return rpc('end_game_room', { p_room_id: roomId }); }
 export async function addRoomPrompt(roomId, { type, category, prompt }) {
   return rpc('add_room_custom_prompt', { p_room_id: roomId, p_type: type, p_category: category, p_prompt: prompt });
 }
@@ -29,6 +31,9 @@ export async function fetchRoom(roomId) {
   if (roomError) throw roomError;
   if (playersError) throw playersError;
   if (customError) throw customError;
+  if (room && room.expires_at && new Date(room.expires_at).getTime() <= Date.now()) {
+    throw new Error('This room has expired. Create or join another room.');
+  }
   return { room, players, custom };
 }
 export function subscribeRoom(roomId, onChange) {
