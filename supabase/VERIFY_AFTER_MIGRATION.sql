@@ -17,9 +17,27 @@ where routine_schema = 'public'
   and routine_name in (
     'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
-    'update_game_room_settings','leave_game_room'
+    'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
+    'cleanup_expired_game_rooms'
   )
 order by routine_name;
+
+-- Mutation RPCs should be executable by authenticated users, not anon users.
+-- cleanup_expired_game_rooms is intentionally executable only by privileged operators.
+select p.proname,
+       pg_get_function_identity_arguments(p.oid) as arguments,
+       has_function_privilege('anon', p.oid, 'execute') as anon_can_execute,
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated_can_execute
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in (
+    'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
+    'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
+    'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
+    'cleanup_expired_game_rooms'
+  )
+order by p.proname, arguments;
 
 select pubname, schemaname, tablename
 from pg_publication_tables

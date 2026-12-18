@@ -11,11 +11,18 @@ You do **not** need to create tables manually. The migration file creates them a
 ## B. Run the migration
 1. Open **SQL Editor** in your Supabase project.
 2. Click **New query**.
-3. Open `supabase/migrations/20261218000100_create_truth_dare_rooms.sql` from this project.
-4. Copy the entire SQL file into the editor and click **Run**.
-5. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`.
-6. Confirm RLS is enabled for all three tables. The migration sets it automatically.
-7. Confirm `game_rooms`, `game_players`, `game_custom_prompts` are included in the `supabase_realtime` publication (Database → Publications). The migration attempts to add them automatically.
+3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, followed by `20261218000200_harden_truth_dare_room_rpcs.sql`.
+4. If migration 001 has already been run, **do not rerun or edit it**. Run only `20261218000200_harden_truth_dare_room_rpcs.sql`.
+5. To inspect Supabase CLI migration history, run:
+
+   ```sql
+   select version, name from supabase_migrations.schema_migrations order by version;
+   ```
+
+   Manually running SQL in the SQL Editor may not register it in that ledger; confirm manual execution records separately.
+6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`.
+7. Confirm RLS is enabled for all three tables. Migration 001 sets it automatically.
+8. Confirm `game_rooms`, `game_players`, `game_custom_prompts` are included in the `supabase_realtime` publication (Database → Publications). Migration 001 attempts to add them automatically.
 
 ## C. Set local environment variables
 1. Copy `.env.example` to `.env` in the project root.
@@ -55,4 +62,4 @@ If a room update does not arrive immediately, the app also refreshes room state 
 
 ## F. Optional scheduled cleanup
 1. Use Supabase Cron (or pg_cron) to call `select public.cleanup_expired_game_rooms();` hourly.
-2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after migration and review the returned failures.
+2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after migration 002 and review the returned results.

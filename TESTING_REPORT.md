@@ -1,13 +1,13 @@
 # Testing Report
 
 ## Executed locally
-- `npm install` — passed.
-- `npm test` — 5 game-engine tests passed.
+- `npm ci` — passed from the lockfile; npm reported 0 vulnerabilities.
+- `npm test` — passed, 5 tests.
 - `npm run build` — passed.
 
-Build result:
-- Vite production bundle created successfully.
-- Vite reported one bundle-size advisory (the main JavaScript bundle exceeds 500 kB). It does not block the build.
+Updated prompt library contains 119 truths and 83 dares. The additional content is a small safe subset of the list supplied by the owner; explicit, coercive, privacy-invasive and intimate-image prompts were not added.
+
+Build note: Vite reported that the main JavaScript chunk is 505.95 kB, slightly above its 500 kB advisory threshold. The build completed successfully.
 
 ## Automated coverage
 - 2–10 player turn wrapping.
@@ -16,12 +16,15 @@ Build result:
 - Empty category handling.
 - Custom prompt length validation.
 
-## Not executed
-- Live Supabase migrations.
-- Live anonymous-auth sign-in.
-- Database RLS verification.
-- Cross-device room synchronization.
-- Host removal, reconnect and host-departure behavior on real devices.
-- Expired-room cleanup on a live project.
+## Live checks from the latest audit
+- Frontend bundle references `https://utdwawlwfotfgodxyhfd.supabase.co`.
+- Anonymous sign-in succeeded after the project setting reported enabled. The check created one anonymous Auth record and did not create room/game records.
+- Vercel homepage and its frontend bundle returned successfully (HTTP 200); the earlier timeout was not reproduced during that check.
 
-Those checks require Supabase project credentials and at least two physical browsers/devices.
+## Not executed / unverified
+- Migration 002 has not been applied to the live Supabase project; no live schema or RLS check has been run after it.
+- The exact applied migration history is unverified; the owner reported migration 001 was run manually.
+- Cross-device room synchronization, host removal, reconnect/host departure, simultaneous actions and expired-room cleanup have not been tested against live Supabase.
+- The historical cause of the Vercel timeout and behavior from the owner's network remain unverified.
+
+Those checks require applying migration 002 in Supabase and using at least two separate browser/device sessions.
