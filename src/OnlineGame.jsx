@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Copy, Globe2, LoaderCircle, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, X } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, joinRoom, removePlayer, selectPrompt, setReady, setAdultConsent, startRoom, subscribeRoom, updateRoomSettings, leaveRoom } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, answerRoomQuestion, askRoomQuestion, createRoom, endRoom, fetchRoom, fetchRoomQuestions, joinRoom, removePlayer, selectPrompt, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomQuestions, updateRoomSettings, leaveRoom } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
+import { validateRoomAnswer, validateRoomQuestion } from './lib/roomQuestions';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -29,6 +30,11 @@ export default function OnlineGame({ onBack }) {
   const [customType,setCustomType] = useState('truth');
   const [customCategory,setCustomCategory] = useState('Getting to Know You');
   const [customText,setCustomText] = useState('');
+  const [roomQuestions,setRoomQuestions] = useState([]);
+  const [questionTarget,setQuestionTarget] = useState('');
+  const [questionDraft,setQuestionDraft] = useState('');
+  const [answerDrafts,setAnswerDrafts] = useState({});
+  const [returnScreen,setReturnScreen] = useState('game');
 
 
   const me = players.find(p => p.user_id === userId);
@@ -41,6 +47,11 @@ export default function OnlineGame({ onBack }) {
     const result = await fetchRoom(roomId);
     setRoom(result.room); setPlayers(result.players); setCustom(result.custom);
   }, [roomId]);
+  const loadRoomQuestions = useCallback(async () => {
+    if (!roomId) return;
+    const result = await fetchRoomQuestions(roomId);
+    setRoomQuestions(result);
+  }, [roomId]);
 
   useEffect(() => {
     try { const saved = JSON.parse(localStorage.getItem('afterhours-online-room') || 'null'); if(saved?.roomId){setRoomId(saved.roomId);setRoomCode(saved.roomCode || '');} } catch {}
@@ -49,7 +60,7 @@ export default function OnlineGame({ onBack }) {
   useEffect(() => {
     if (!roomId) return;
     let active = true;
-    const load = async () => { try { const r = await fetchRoom(roomId); if(active){setRoom(r.room);setPlayers(r.players);setCustom(r.custom);setScreen(r.room.status==='waiting'?'lobby':r.room.status==='finished'?'finished':'game');} } catch(e){ if(active){setError(e.message);if(/expired/i.test(e.message)){setScreen('finished');localStorage.removeItem('afterhours-online-room');}} } };
+    const load = async () => { try { const r = await fetchRoom(roomId); if(active){setRoom(r.room);setPlayers(r.players);setCustom(r.custom);setScreen(current=>current==='ask-anything'?current:r.room.status==='waiting'?'lobby':r.room.status==='finished'?'finished':'game');} } catch(e){ if(active){setError(e.message);if(/expired/i.test(e.message)){setScreen('finished');localStorage.removeItem('afterhours-online-room');}} } };
     load();
     const unsubscribe = subscribeRoom(roomId, () => load().catch(e=>active&&setError(e.message)));
     const poll = window.setInterval(() => load().catch(()=>{}), 7000);
@@ -62,6 +73,24 @@ export default function OnlineGame({ onBack }) {
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,session)=>setUserId(session?.user?.id || null));
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!roomId || screen !== 'ask-anything') return;
+    let active = true;
+    const load = () => fetchRoomQuestions(roomId).then(result => {
+      if (active) setRoomQuestions(result);
+    }).catch(e => {
+      if (active) setError(e.message || 'Could not load room questions.');
+    });
+    load();
+    const unsubscribe = subscribeRoomQuestions(roomId, load);
+    const poll = window.setInterval(load, 7000);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(poll);
+    };
+  }, [roomId, screen, loadRoomQuestions]);
 
   const run = async (fn, success) => {
     setLoading(true); setError(''); setNotice('');
@@ -101,8 +130,37 @@ export default function OnlineGame({ onBack }) {
     if(result !== undefined){setCustomText('');setCustomOpen(false);}
   };
 
-  const leave = () => { if(roomId) leaveRoom(roomId).catch(()=>{}); localStorage.removeItem('afterhours-online-room'); setRoomId(null);setRoom(null);setPlayers([]);setCustom([]);setRoomCode('');setScreen('entry');setError('');setNotice(''); };
+  const openAskAnything = () => {
+    setReturnScreen(screen);
+    setError('');
+    setNotice('');
+    setScreen('ask-anything');
+  };
+  const sendQuestion = async () => {
+    const validationError = validateRoomQuestion(questionDraft);
+    if (validationError) { setError(validationError); return; }
+    if (!questionTarget) { setError('Choose a player to receive your question.'); return; }
+    const result = await run(async () => {
+      await askRoomQuestion(roomId, questionTarget, questionDraft.trim());
+      await loadRoomQuestions();
+      return true;
+    }, 'Question sent privately to that player.');
+    if (result) setQuestionDraft('');
+  };
+  const sendAnswer = async (questionId) => {
+    const answerText = answerDrafts[questionId] || '';
+    const validationError = validateRoomAnswer(answerText);
+    if (validationError) { setError(validationError); return; }
+    const result = await run(async () => {
+      await answerRoomQuestion(questionId, answerText.trim());
+      await loadRoomQuestions();
+      return true;
+    }, 'Reply delivered to the asker.');
+    if (result) setAnswerDrafts(current => ({ ...current, [questionId]: '' }));
+  };
+  const leave = () => { if(roomId) leaveRoom(roomId).catch(()=>{}); localStorage.removeItem('afterhours-online-room'); setRoomId(null);setRoom(null);setPlayers([]);setCustom([]);setRoomQuestions([]);setRoomCode('');setScreen('entry');setError('');setNotice(''); };
   const playerOrder = useMemo(()=>players,[players]);
+  const waitingQuestions = roomQuestions.filter(question => question.recipient_user_id === userId && !question.answer_text).length;
 
   if(!isSupabaseConfigured) return <section className="panel narrow"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back</button><div className="step-label">ONLINE MULTIPLAYER</div><h2>One small setup step.</h2><p className="muted">The online game is implemented, but it needs your Supabase project credentials before it can create real rooms.</p><div className="safety-note"><ShieldCheck size={17}/><span>Create a <b>.env</b> file using the supplied <b>.env.example</b>. Do not put a service-role key in the frontend.</span></div></section>;
 
@@ -128,12 +186,14 @@ export default function OnlineGame({ onBack }) {
       {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}><RefreshCw size={16}/> Start game</button>}
       {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
+      <button className="secondary-btn full qa-open-button" onClick={openAskAnything}><MessageCircle size={17}/> Ask Anything{waitingQuestions>0?` · ${waitingQuestions} waiting`:''}</button>
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
       <div className="game-top"><div className="turn-chip">ROUND IN PROGRESS <span>· TURN {room.turn_number}</span></div><span className="ready-tag">{players.length} PLAYERS</span></div>
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
+      <button className="secondary-btn full qa-open-button" onClick={openAskAnything}><MessageCircle size={17}/> Ask Anything{waitingQuestions>0?` · ${waitingQuestions} waiting`:''}</button>
       {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2><div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
@@ -146,6 +206,40 @@ export default function OnlineGame({ onBack }) {
       <button className="back-link" onClick={()=>setScreen('game')}><ArrowLeft size={15}/> Back</button>
       <h2>{screen==='truth-categories'?'Get honest.':'Bring the energy.'}</h2><p className="muted">Choose a category to reveal one unused prompt.</p>
       <div className="category-list">{(screen==='truth-categories'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map((c,i)=><button className="category-row" key={c} onClick={()=>getPrompt(screen==='truth-categories'?'truth':'dare',c)}><span className="category-number">{String(i+1).padStart(2,'0')}</span><span><b>{c}</b><small>{screen==='truth-categories'?'Truth questions':'Dare challenges'}</small></span><ArrowRight size={17}/></button>)}</div>
+    </>}
+    {screen==='ask-anything' && room && <>
+      <button className="back-link" onClick={()=>{setScreen(returnScreen);setError('');setNotice('');}}><ArrowLeft size={15}/> Back to room</button>
+      <div className="step-label"><MessageCircle size={14}/> PRIVATE ROOM QUESTIONS</div>
+      <h2>Ask Anything</h2>
+      <p className="muted">Send a question to one player. Only you and that player can see it and its reply.</p>
+      <div className="qa-compose">
+        <label htmlFor="qa-recipient">SEND TO</label>
+        <select id="qa-recipient" value={questionTarget} onChange={event=>setQuestionTarget(event.target.value)}>
+          <option value="">Choose a player</option>
+          {players.filter(player=>player.user_id!==userId).map(player=><option key={player.user_id} value={player.user_id}>{player.display_name}</option>)}
+        </select>
+        <label htmlFor="qa-question">YOUR QUESTION</label>
+        <textarea id="qa-question" value={questionDraft} maxLength={300} onChange={event=>setQuestionDraft(event.target.value)} placeholder="Write a respectful question…"/>
+        <div className="qa-compose-footer"><small>{questionDraft.length}/300</small><button className="primary-btn" disabled={loading||!questionTarget||!questionDraft.trim()} onClick={sendQuestion}><Send size={16}/> Send privately</button></div>
+        {players.length<2&&<p className="tiny-note">Invite another player to the room before sending a question.</p>}
+      </div>
+      <div className="qa-list-heading"><h3>Your room questions</h3><span>{roomQuestions.length}</span></div>
+      {roomQuestions.length===0
+        ? <p className="muted qa-empty">No questions yet. Sent questions and replies will appear here.</p>
+        : <div className="qa-list">{roomQuestions.map(question=>{
+          const sentByMe=question.asker_user_id===userId;
+          const otherPlayer=players.find(player=>player.user_id===(sentByMe?question.recipient_user_id:question.asker_user_id));
+          return <article className="qa-card" key={question.id}>
+            <div className="qa-card-meta"><b>{sentByMe?'You asked':'Question for you'}</b><span>{sentByMe?`To ${otherPlayer?.display_name||'a room player'}`:`From ${otherPlayer?.display_name||'a room player'}`}</span></div>
+            <p className="qa-question-text">{question.question_text}</p>
+            {question.answer_text
+              ? <div className="qa-answer"><b>Reply</b><p>{question.answer_text}</p></div>
+              : sentByMe
+                ? <p className="qa-status">Waiting for their reply</p>
+                : <div className="qa-answer-form"><label htmlFor={`answer-${question.id}`}>YOUR REPLY</label><textarea id={`answer-${question.id}`} value={answerDrafts[question.id]||''} maxLength={1000} onChange={event=>setAnswerDrafts(current=>({...current,[question.id]:event.target.value}))} placeholder="Write your reply…"/><div className="qa-compose-footer"><small>{(answerDrafts[question.id]||'').length}/1000</small><button className="secondary-btn" disabled={loading||!(answerDrafts[question.id]||'').trim()} onClick={()=>sendAnswer(question.id)}><Send size={15}/> Send reply</button></div></div>}
+          </article>;
+        })}</div>}
+      <div className="safety-note"><ShieldCheck size={17}/><span>Keep it respectful. Don’t include contact details or private information. Either player may skip or leave the conversation.</span></div>
     </>}
     {error&&<div className="error-note"><X size={15}/>{error}</div>}{notice&&<div className="inline-note"><Check size={15}/>{notice}</div>}
     {loading&&<p className="tiny-note"><LoaderCircle className="spin" size={14}/> Working…</p>}

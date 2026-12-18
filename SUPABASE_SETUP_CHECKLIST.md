@@ -11,8 +11,8 @@ You do **not** need to create tables manually. The migration file creates them a
 ## B. Run the migration
 1. Open **SQL Editor** in your Supabase project.
 2. Click **New query**.
-3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, followed by `20261218000200_harden_truth_dare_room_rpcs.sql`.
-4. If migration 001 has already been run, **do not rerun or edit it**. Run only `20261218000200_harden_truth_dare_room_rpcs.sql`.
+3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, then `20261218000200_harden_truth_dare_room_rpcs.sql`, then `20261218000300_room_questions.sql`.
+4. If migration 001 has already been run, **do not rerun or edit it**. Run only unapplied migrations 002 and 003, in order. If 002 is already applied, run only 003.
 5. To inspect Supabase CLI migration history, run:
 
    ```sql
@@ -20,9 +20,10 @@ You do **not** need to create tables manually. The migration file creates them a
    ```
 
    Manually running SQL in the SQL Editor may not register it in that ledger; confirm manual execution records separately.
-6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`.
-7. Confirm RLS is enabled for all three tables. Migration 001 sets it automatically.
-8. Confirm `game_rooms`, `game_players`, `game_custom_prompts` are included in the `supabase_realtime` publication (Database → Publications). Migration 001 attempts to add them automatically.
+6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`, and `room_questions`.
+7. Confirm RLS is enabled for all four tables. The relevant migrations enable it.
+8. Confirm `game_rooms`, `game_players`, `game_custom_prompts`, and `room_questions` are included in the `supabase_realtime` publication (Database → Publications). The migrations attempt to add them automatically.
+9. Schedule `public.cleanup_expired_room_questions()` (for example, daily with Supabase Cron) so expired private questions and replies are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
 
 ## C. Set local environment variables
 1. Copy `.env.example` to `.env` in the project root.

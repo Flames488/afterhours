@@ -1,0 +1,388 @@
+:root {
+  font-size: 16px;
+  text-size-adjust: 100%;
+}
+
+body {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.hero h1 {
+  font-size: clamp(3rem, 6vw, 4.75rem);
+}
+
+.lead {
+  font-size: clamp(1.0625rem, 1.6vw, 1.25rem);
+}
+
+.hero-meta,
+.muted,
+.online-live .muted {
+  font-size: 1rem;
+}
+
+.eyebrow,
+.step-label,
+.online-pill,
+.turn-chip,
+.field-label,
+.type-tag,
+.back-link,
+.text-btn,
+.skip-btn,
+.join-box label,
+.room-code-box small {
+  font-size: 0.8125rem;
+}
+
+.online-live .field-label {
+  font-size: 0.875rem;
+}
+
+.footer {
+  font-size: 0.75rem;
+}
+
+.floating-card b,
+.floating-card small {
+  font-size: 0.8125rem;
+}
+
+.category-number {
+  font-size: 0.8125rem;
+}
+
+.add-player input,
+.join-box input,
+.modal textarea,
+.timer-select select {
+  font-size: 1rem;
+}
+
+.icon-btn,
+.quiet-btn,
+.modal-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.avatar-options button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.toast {
+  font-size: 0.875rem;
+}
+
+.primary-btn,
+.secondary-btn,
+.choice-heading {
+  font-size: 1rem;
+}
+
+.panel h2,
+.modal h2 {
+  font-size: clamp(1.875rem, 4vw, 2.25rem);
+}
+
+.handoff h2 {
+  font-size: clamp(2.25rem, 6vw, 2.75rem);
+}
+
+.player-info b,
+.avatar-edit-row b,
+.category-row b,
+.adult-toggle b,
+.setting-row b,
+.feature-strip b,
+.online-option b {
+  font-size: 1rem;
+}
+
+.player-info small,
+.category-row small,
+.adult-toggle small,
+.setting-row small,
+.feature-strip small,
+.choice-card small,
+.online-option small,
+.tiny-note,
+.inline-note,
+.safety-note,
+.modal-bottom small {
+  font-size: 0.875rem;
+}
+
+.game-panel,
+.panel,
+.challenge-card {
+  overflow-wrap: anywhere;
+}
+
+.pwa-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  position: relative;
+}
+
+.pwa-control {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #ffffff08;
+  color: #e8def5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.pwa-help {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(18rem, 85vw);
+  padding: 0.875rem;
+  border: 1px solid #ffffff24;
+  border-radius: 0.75rem;
+  background: #1a1428;
+  color: #f7f4ff;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  box-shadow: 0 12px 30px #0008;
+}
+
+.pwa-error {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(20rem, 85vw);
+  color: #ffdce5;
+  font-size: 0.8125rem;
+}
+
+.qa-open-button {
+  margin-top: 1rem;
+}
+
+.qa-compose,
+.qa-card {
+  padding: 1rem;
+  border: 1px solid #ffffff14;
+  border-radius: 1rem;
+  background: #ffffff07;
+}
+
+.qa-compose {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.qa-compose label,
+.qa-answer-form label {
+  color: #c8b9dc;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.qa-compose select,
+.qa-compose textarea,
+.qa-answer-form textarea {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem;
+  border: 1px solid #ffffff24;
+  border-radius: 0.7rem;
+  background: #0e0b16;
+  color: #fff;
+  font-size: 1rem;
+}
+
+.qa-compose textarea,
+.qa-answer-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.qa-compose-footer,
+.qa-card-meta,
+.qa-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.qa-compose-footer small,
+.qa-card-meta span,
+.qa-status,
+.qa-empty {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.qa-list-heading {
+  margin: 1.5rem 0 0.75rem;
+}
+
+.qa-list-heading h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.qa-list-heading span {
+  min-width: 2rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 99px;
+  background: #a78bfa22;
+  color: #d3baff;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.qa-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.qa-card-meta b,
+.qa-answer b {
+  color: #d9c8f4;
+  font-size: 0.875rem;
+}
+
+.qa-question-text,
+.qa-answer p {
+  margin: 0.75rem 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qa-answer {
+  padding: 0.75rem;
+  border-left: 3px solid #b68bff;
+  border-radius: 0.4rem;
+  background: #a78bfa0d;
+}
+
+.qa-answer-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.qa-empty {
+  margin: 0.75rem 0;
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .topbar,
+  .footer {
+    width: calc(100% - 3rem);
+  }
+
+  .main {
+    padding: 2rem 1.5rem 3rem;
+  }
+
+  .hero {
+    column-gap: 1.5rem;
+  }
+
+  .hero-art {
+    transform: scale(0.9);
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    width: calc(100% - 2rem);
+  }
+
+  .main {
+    min-height: calc(100svh - 8rem);
+    padding: 1.5rem 1rem 2rem;
+    align-items: flex-start;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.875rem, 12vw, 4.125rem);
+    letter-spacing: -0.07em;
+  }
+
+  .lead,
+  .muted,
+  .online-live .muted {
+    font-size: 1rem;
+  }
+
+  .panel,
+  .game-panel {
+    padding: 1.25rem;
+  }
+
+  .choice-card,
+  .category-row,
+  .online-option {
+    min-height: 4.25rem;
+  }
+
+  .avatar-options button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .primary-btn,
+  .secondary-btn {
+    min-height: 2.875rem;
+  }
+
+  .qa-compose-footer {
+    align-items: flex-end;
+  }
+}
+
+@media (max-width: 420px) {
+  .top-actions {
+    gap: 0.5rem;
+  }
+
+  .pwa-control {
+    width: 2.75rem;
+    padding: 0;
+  }
+
+  .pwa-control span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .main {
+    padding-inline: 0.75rem;
+  }
+
+  .qa-compose,
+  .qa-card {
+    padding: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

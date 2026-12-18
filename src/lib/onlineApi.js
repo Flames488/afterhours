@@ -22,6 +22,19 @@ export async function endRoom(roomId) { return rpc('end_game_room', { p_room_id:
 export async function addRoomPrompt(roomId, { type, category, prompt }) {
   return rpc('add_room_custom_prompt', { p_room_id: roomId, p_type: type, p_category: category, p_prompt: prompt });
 }
+export async function askRoomQuestion(roomId, recipientUserId, questionText) {
+  return rpc('ask_room_question', {
+    p_room_id: roomId,
+    p_recipient_user_id: recipientUserId,
+    p_question_text: questionText,
+  });
+}
+export async function answerRoomQuestion(questionId, answerText) {
+  return rpc('answer_room_question', {
+    p_question_id: questionId,
+    p_answer_text: answerText,
+  });
+}
 export async function fetchRoom(roomId) {
   const [{ data: room, error: roomError }, { data: players, error: playersError }, { data: custom, error: customError }] = await Promise.all([
     supabase.from('game_rooms').select('*').eq('id', roomId).single(),
@@ -36,11 +49,28 @@ export async function fetchRoom(roomId) {
   }
   return { room, players, custom };
 }
+export async function fetchRoomQuestions(roomId) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('room_questions')
+    .select('id,room_id,asker_user_id,recipient_user_id,question_text,answer_text,created_at,answered_at,expires_at')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
 export function subscribeRoom(roomId, onChange) {
   const channel = supabase.channel(`game-room-${roomId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_rooms', filter: `id=eq.${roomId}` }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_players', filter: `room_id=eq.${roomId}` }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_custom_prompts', filter: `room_id=eq.${roomId}` }, onChange)
+    .subscribe();
+  return () => supabase.removeChannel(channel);
+}
+export function subscribeRoomQuestions(roomId, onChange) {
+  if (!supabase) return () => {};
+  const channel = supabase.channel(`room-questions-${roomId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_questions', filter: `room_id=eq.${roomId}` }, onChange)
     .subscribe();
   return () => supabase.removeChannel(channel);
 }

@@ -19,6 +19,16 @@
 - Added migration 002 to replace database RPC implementations without modifying or deleting existing game records. It uses cryptographically generated room codes and validates room-code format, expiry and expected turn state.
 - Kept migration 001 unchanged in this implementation.
 
+## Feature audit and implementation status
+
+| Requirement | Codebase finding / implementation | Verification status |
+|---|---|---|
+| Ask Anything | Added an online-room screen for sending a private question to a selected room member, answering received questions, and showing replies to the asker. New `room_questions` table, participant-only RLS reads, authenticated RPCs, row-locked single-answer handling, per-room send throttling, and Realtime subscription are in migration 003. | Frontend build and validation unit tests pass. **Not live-verified:** migration 003 has not been applied; two-device delivery and RLS still require owner testing. |
+| Separate numbered 1–400 session | No such mode or complete 400-item source existed in the project. The integrated library remains 119 truths and 83 dares. The supplied 402-item text has duplicate numbers and an incomplete final prompt, so it cannot safely be treated as a complete 400-question bank. | **Not implemented / blocked** until the owner supplies the promised safe, complete, numbered question file. |
+| Responsive layouts and readable typography | Existing responsive styles are retained. Added a 16px base, larger supporting text, improved form type sizes and minimum touch targets, plus tablet/mobile adjustments in `src/accessibility.css`. | Production bundle builds. No device/browser viewport matrix or visual regression test was run; layout behavior across real phones/tablets/desktops remains unverified. |
+| PWA, install and offline Pass & Play | Added manifest/icons, build-generated service worker and asset precache, same-origin-only app-shell caching, install controls, offline navigation fallback, and an explicit user-approved update action. Pass & Play's game data remains local and does not call Supabase. | Build output contains expanded service worker, manifest and icons; local production preview returned HTTP 200 for `/`, manifest, worker and a PNG icon. **Not browser-verified:** installation, airplane-mode Pass & Play, and update activation. |
+| Preserve Pass & Play and Online Multiplayer | Existing local game and Supabase-backed room paths remain in place; Ask Anything is additive and its question fetch starts only when opened. Existing migrations 001 and 002 were not edited. | Existing unit tests pass and production build succeeds. Prior Supabase checks established anonymous sign-in and the configured project reference, but this turn did not retest live rooms, reconnects, or two-device multiplayer. |
+
 ## Security findings addressed
 - Browser code uses only public Supabase URL/publishable key values.
 - Direct table writes remain revoked; game mutations use authenticated RPCs.
@@ -37,3 +47,7 @@
 - The approved visual reference image was not available as a separate repository asset. The existing concept-matched UI is preserved rather than redesigned.
 - Realtime and polling are implemented, but network interruption and two-device behavior require live Supabase testing.
 - Cleanup is manual unless the owner adds a scheduled database job (pg_cron or Supabase cron).
+- Migration 003 is a new, unapplied migration. Apply it only after confirming migration 002 is applied; it does not change migration 001 or existing game rows. Schedule `cleanup_expired_room_questions()` to delete expired Q&A rows; without that schedule, expired rows are hidden by RLS but remain stored.
+- Ask Anything is implemented in source but cannot be declared operational across devices until migration 003 is applied and verified with separate guest sessions.
+- The new PWA shell is build-verified, not yet tested in a browser's install flow or with the device offline.
+- The separate 1–400-question session remains unimplemented pending the owner's complete approved data file.

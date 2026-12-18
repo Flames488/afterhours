@@ -2,13 +2,13 @@
 select table_name
 from information_schema.tables
 where table_schema = 'public'
-  and table_name in ('game_rooms','game_players','game_custom_prompts')
+  and table_name in ('game_rooms','game_players','game_custom_prompts','room_questions')
 order by table_name;
 
 select schemaname, tablename, rowsecurity
 from pg_tables
 where schemaname = 'public'
-  and tablename in ('game_rooms','game_players','game_custom_prompts')
+  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions')
 order by tablename;
 
 select routine_name
@@ -18,16 +18,18 @@ where routine_schema = 'public'
     'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
-    'cleanup_expired_game_rooms'
+    'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
+    'cleanup_expired_room_questions'
   )
 order by routine_name;
 
 -- Mutation RPCs should be executable by authenticated users, not anon users.
--- cleanup_expired_game_rooms is intentionally executable only by privileged operators.
+-- Expired-room cleanup functions are intentionally executable only by privileged operators.
 select p.proname,
        pg_get_function_identity_arguments(p.oid) as arguments,
        has_function_privilege('anon', p.oid, 'execute') as anon_can_execute,
-       has_function_privilege('authenticated', p.oid, 'execute') as authenticated_can_execute
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated_can_execute,
+       has_function_privilege('service_role', p.oid, 'execute') as service_role_can_execute
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
@@ -35,7 +37,8 @@ where n.nspname = 'public'
     'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
-    'cleanup_expired_game_rooms'
+    'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
+    'cleanup_expired_room_questions'
   )
 order by p.proname, arguments;
 
@@ -43,8 +46,19 @@ select pubname, schemaname, tablename
 from pg_publication_tables
 where pubname = 'supabase_realtime'
   and schemaname = 'public'
-  and tablename in ('game_rooms','game_players','game_custom_prompts')
+  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions')
 order by tablename;
+
+select schemaname, tablename, policyname, roles, cmd, qual
+from pg_policies
+where schemaname = 'public' and tablename = 'room_questions'
+order by policyname;
+
+select has_table_privilege('anon', 'public.room_questions', 'select') as anon_can_read,
+       has_table_privilege('authenticated', 'public.room_questions', 'select') as authenticated_has_select_grant,
+       has_table_privilege('authenticated', 'public.room_questions', 'insert') as authenticated_can_insert_directly,
+       has_table_privilege('authenticated', 'public.room_questions', 'update') as authenticated_can_update_directly,
+       has_table_privilege('authenticated', 'public.room_questions', 'delete') as authenticated_can_delete_directly;
 
 -- Verify privileged mutation functions require an authenticated user and do not expose direct writes.
 select routine_name, routine_schema
@@ -53,7 +67,8 @@ where routine_schema = 'public'
   and routine_name in (
     'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
-    'update_game_room_settings','leave_game_room','remove_game_player','end_game_room'
+    'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
+    'ask_room_question','answer_room_question','cleanup_expired_room_questions'
   )
 order by routine_name, grantee;
 
