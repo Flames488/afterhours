@@ -21,8 +21,8 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 1. Create a Supabase project at https://supabase.com/dashboard.
 2. Open **Authentication → Sign In / Providers → Anonymous Sign-Ins** and enable anonymous sign-ins. This game uses temporary guest identities; no email/password is collected. Supabase recommends CAPTCHA/Turnstile and rate-limit monitoring for public anonymous sign-in endpoints.
 3. Open **SQL Editor → New query**.
-4. For a new Supabase project, run migrations in order: `20261218000100_create_truth_dare_rooms.sql`, `20261218000200_harden_truth_dare_room_rpcs.sql`, then `20261218000300_room_questions.sql`.
-   If migration 001 has already been run, **do not rerun or edit it**. Run any unapplied migrations 002 and 003 in order. If 002 is already applied, run only 003.
+4. For a new Supabase project, run migrations in order: `20261218000100_create_truth_dare_rooms.sql`, `20261218000200_harden_truth_dare_room_rpcs.sql`, `20261218000300_room_questions.sql`, then `20261219000400_room_chat_messages.sql`.
+   If migration 001 has already been run, **do not rerun or edit it**. Check the applied state of each later migration first; apply only missing migrations in numerical order. Migration 003 may already have been applied manually.
 5. In **Project Settings → API**, copy the Project URL and the **publishable key** (or legacy anon key). Put them in `.env`:
 
 ```env
@@ -33,7 +33,7 @@ VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 6. Save `.env`, restart Vite (`Ctrl+C`, then `npm run dev`). Never use a `service_role` or secret key in this frontend.
 7. Deploy the frontend with the same two environment variables configured in your hosting provider (Vercel → Project → Settings → Environment Variables), then redeploy.
 
-Migration 001 creates the rooms, players and custom prompt tables, enables RLS, and adds the tables to the `supabase_realtime` publication. Migration 002 replaces RPC implementations and grants only; it does not alter or delete existing game records. Migration 003 adds private room-scoped Ask Anything messages without changing existing game rows. If the publication is unavailable, enable Realtime for `game_rooms`, `game_players`, `game_custom_prompts` and `room_questions` in Database → Publications.
+Migration 001 creates the rooms, players and custom prompt tables, enables RLS, and adds the tables to the `supabase_realtime` publication. Migration 002 replaces RPC implementations and grants only; it does not alter or delete existing game records. Migration 003 adds private room-scoped question-and-answer messages. Migration 004 adds expiring private room chat without changing existing game rows. If the publication is unavailable, enable Realtime for `game_rooms`, `game_players`, `game_custom_prompts`, `room_questions` and `room_chat_messages` in Database → Publications.
 
 ## Build and preview
 
@@ -48,14 +48,16 @@ npm run preview
 npm test
 ```
 
-The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty categories, custom prompt validation and Ask Anything input validation.
+The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty categories, custom prompt validation, room-code validation, Ask Anything input validation, and local-chat validation/thread filtering.
 
 ## Features
 - **Pass & Play:** local-only game flow, 2–10 players, handoff, categories, prompt no-repeat protection, skip, custom prompts and optional adult content.
-- **Ask Anything:** send a private question to a player in the same online room, answer it, and deliver the reply to the asker. This feature requires migration 003.
+- **Room chat:** once in a private online room, send ongoing messages with sender names, timestamps, Realtime updates and polling recovery. Requires migration 004; database policy and multi-device operation still need live verification.
+- **Pass & Play chat:** compose a local message for a selected player, use a private handoff gate, and reply in a thread without Supabase.
+- **Pass & Play controls:** Exit and Restart are distinct and require confirmation. Active local state and chat are cleared on exit.
 - **Online:** create/join private 8-character rooms, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.
 - **Prompt content:** integrated curated library (now 119 truths and 83 dares); the new truths are a safe subset of the additional list supplied by the owner.
-- **PWA:** production builds include an installable manifest, icons, offline app-shell caching for Pass & Play, and user-approved service-worker updates. Offline installation/cache behavior depends on browser support and must be verified on each target browser.
+- **PWA:** production builds include an installable manifest, icons, offline app-shell caching for Pass & Play, and user-approved service-worker updates. Offline behavior is still subject to the browser verification documented in `TESTING_REPORT.md`.
 - **Numbered 400-question session:** not included yet. The supplied 402-item text has duplicate numbering and an incomplete final item; do not treat it as a complete 400-question bank. Add the owner's approved complete file before implementing this separate mode.
 
 ## Important limitations / launch checklist
@@ -65,12 +67,13 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 - Adult consent is a per-device UI opt-in and cannot prove a player's age. Do not present it as age verification. Keep adult mode off unless all participants are adults.
 - Custom prompts have length/type validation but no human moderation queue. The host should review prompts and players can skip anything.
 - SQL throttles room creation and successful joins per authenticated guest; it does not limit failed attempts or requests by IP. Configure CAPTCHA/Turnstile and abuse monitoring before public launch.
-- Ask Anything questions and answers are stored in Supabase until their room-question expiry; RLS restricts reads to the asker and recipient. Schedule `cleanup_expired_room_questions()` to remove expired rows. Images, audio and video are not stored.
+- Room chat and question/reply messages are stored in Supabase until expiry. RLS limits chat reads to active room members and question/reply reads to their participants. Schedule `cleanup_expired_room_chat_messages()` and `cleanup_expired_room_questions()` to remove expired rows. Images, audio and video are not stored.
 - Before public launch, test with two separate browsers/devices and verify RLS in Supabase. Add CAPTCHA/Turnstile, rate-limit/abuse monitoring, cleanup scheduling, and load testing.
 
 ## Project structure
 - `src/main.jsx` — app shell and local Pass & Play flow
 - `src/OnlineGame.jsx` — online room/lobby/game screens
+- `src/lib/localChat.js` — local message validation and private thread filtering
 - `src/PwaControls.jsx` and `src/service-worker.js` — install/update controls and offline app shell
 - `src/accessibility.css` — larger baseline typography and responsive adjustments
 - `src/lib/supabase.js` — Supabase client and guest session

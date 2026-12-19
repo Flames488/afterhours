@@ -17,3 +17,113 @@
 .online-live .challenge-card h2{line-height:1.35}
 .online-live .adult-toggle{margin:20px 0 12px}
 .online-live .host-room-settings{margin:18px 0;padding:14px;border:1px solid #ffffff14;border-radius:14px;background:#120f1d}
+
+/* Keep chat, controls, dialogs and visual assets usable at narrow viewports. */
+img,video,canvas,iframe{display:block;max-width:100%;height:auto}
+button,input,textarea,select{min-width:0}
+.exit-game-btn{min-height:40px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #f472b63d;border-radius:11px;background:#f472b611;color:#f3b3d5;font-size:11px;font-weight:700;white-space:nowrap}
+.exit-game-btn:hover{background:#f472b622}
+.settings-game-actions{display:grid;gap:10px;margin-top:22px}
+.settings-game-actions .text-btn{justify-content:center;min-height:40px}
+.local-chat-launch{margin:-12px 0 24px}
+.local-chat-players{display:grid;gap:9px;margin-top:22px}
+.local-chat-player-row{display:flex;align-items:center;gap:10px}
+.local-chat-player-row .local-chat-player{flex:1}
+.local-chat-player-row>.text-btn{min-height:44px}
+.local-chat-player{width:100%;min-height:58px;padding:9px 13px;display:flex;align-items:center;gap:12px;border:1px solid #ffffff13;border-radius:13px;background:#ffffff08;text-align:left}
+.local-chat-player>span:nth-child(2){flex:1;font-size:14px;font-weight:700}
+.local-chat-player>svg{color:#c3a5ff}
+.chat-handoff .primary-btn{max-width:100%;flex-wrap:wrap}
+.chat-return-btn{justify-content:center;margin:15px auto 0}
+.local-chat-thread{display:flex;flex-direction:column;max-height:calc(100dvh - 170px);min-height:420px}
+.local-chat-thread .chat-message-list{flex:1;min-height:120px}
+.local-chat-compose{margin-top:16px}
+.local-chat-compose textarea,.chat-compose textarea{width:100%;min-height:90px;max-height:200px;resize:vertical;padding:13px;border:1px solid #ffffff16;border-radius:12px;background:#0e0b16;color:#fff;outline:none;font-size:16px;line-height:1.5}
+.chat-compose-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.chat-compose-footer .primary-btn{min-height:44px}
+.chat-message-list{display:flex;flex-direction:column;gap:11px;max-height:min(48vh,420px);min-height:140px;overflow-y:auto;padding:12px;border:1px solid #ffffff0d;border-radius:14px;background:#0c0a13}
+.chat-message{max-width:88%;padding:11px 13px;border:1px solid #ffffff12;border-radius:15px;background:#211a30;overflow-wrap:anywhere}
+.chat-message.sent{align-self:flex-end;background:#633da343;border-color:#b58aff35}
+.chat-message.received{align-self:flex-start}
+.chat-message p{margin:5px 0 8px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+.chat-sender{font-size:11px;font-weight:800;color:#d5c3f3}
+.chat-message time{display:flex;align-items:center;gap:5px;color:#a49ab2;font-size:10px}
+.chat-empty{margin:auto;color:#a49ab2;font-size:13px;text-align:center}
+.chat-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px}
+.chat-heading h2{margin-bottom:0}
+.chat-connection{display:inline-flex;align-items:center;gap:6px;color:#b8adca;font-size:11px}
+.chat-connection.connected{color:#8ce0b1}
+.chat-connection.offline,.chat-connection.reconnecting{color:#f3c28a}
+.modal-backdrop{overflow-y:auto;overscroll-behavior:contain}
+.modal{max-height:calc(100dvh - 40px);overflow-y:auto}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.confirm-actions{justify-content:flex-end;gap:9px}
+.confirm-actions button{min-height:44px}
+
+@media(max-width:760px){
+  .top-actions{gap:9px}
+  .online-pill{font-size:8px;letter-spacing:.8px}
+  .exit-game-btn{padding:0 9px;font-size:10px}
+  .main{min-width:0}
+  .panel,.game-panel,.challenge-wrap{min-width:0}
+  .hero h1{max-width:100%;overflow-wrap:anywhere}
+  .hero-art{max-width:100%;overflow:hidden}
+  .choice-card{min-width:0}
+  .choice-card small{font-size:11px;line-height:1.4}
+  .category-row{min-height:58px}
+  .category-row b,.player-info b{font-size:14px}
+  .category-row small,.player-info small{font-size:11px}
+  .room-code-box{align-items:flex-start}
+  .room-code-box strong{overflow-wrap:anywhere}
+  .online-live .avatar-options{gap:8px}
+  .online-live .avatar-options button{width:40px;height:40px;font-size:21px}
+  .online-live .room-entry-form>input,.join-box input{min-height:48px;font-size:16px}
+  .online-live .primary-btn,.online-live .secondary-btn{min-height:46px}
+  .online-live .setting-row small{font-size:11px;line-height:1.4}
+  .chat-message-list{max-height:44vh}
+  .local-chat-thread{max-height:calc(100dvh - 145px);min-height:min(540px,calc(100dvh - 145px))}
+  .chat-message{max-width:94%}
+  .modal-backdrop{place-items:start center;padding:12px}
+  .modal{max-height:calc(100dvh - 24px);margin:auto 0;padding:24px 19px}
+  .modal-bottom{align-items:stretch}
+}
+
+@media(max-width:420px){
+  .topbar{width:calc(100% - 24px);height:60px}
+  .brand{gap:7px;font-size:18px}
+  .brand-mark{width:29px;height:29px}
+  .top-actions{gap:6px}
+  .online-pill{display:none}
+  .exit-game-btn{min-height:38px;padding:0 8px;font-size:10px}
+  .icon-btn{width:36px;height:36px}
+  .main{padding:22px 12px 32px}
+  .panel{padding:21px 16px}
+  .game-panel{padding:20px 14px}
+  .choice-grid{grid-template-columns:1fr}
+  .choice-card{min-height:132px}
+  .challenge-card{padding:30px 15px 22px}
+  .challenge-card h2{font-size:clamp(20px,6vw,27px);overflow-wrap:anywhere}
+  .challenge-actions{flex-direction:column}
+  .challenge-actions button{width:100%}
+  .room-code-box{gap:8px}
+  .room-code-box strong{font-size:clamp(17px,5vw,22px);letter-spacing:2px}
+  .chat-heading{align-items:flex-start;flex-direction:column}
+  .local-chat-player-row{align-items:stretch;flex-direction:column}
+  .local-chat-player-row>.text-btn{justify-content:center}
+  .chat-compose-footer{align-items:stretch;flex-direction:column}
+  .chat-compose-footer .primary-btn{width:100%}
+  .confirm-actions{flex-direction:column-reverse}
+  .confirm-actions button{width:100%}
+  .footer{width:calc(100% - 24px);gap:10px}
+}
+
+@media(max-height:520px) and (orientation:landscape){
+  .main{align-items:flex-start;padding-top:18px;padding-bottom:24px}
+  .handoff{padding:10px}
+  .handoff-orb{width:72px;height:72px;font-size:38px;margin-bottom:12px}
+  .handoff h2{font-size:30px;margin:10px 0}
+  .handoff .muted{margin-bottom:12px}
+  .turn-dots{margin-top:14px}
+  .local-chat-thread{max-height:calc(100dvh - 110px);min-height:0}
+  .chat-message-list{max-height:34vh}
+}

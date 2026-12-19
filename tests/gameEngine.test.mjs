@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextPlayerIndex, pickUnusedPrompt, validateCustomPrompt } from '../src/lib/gameEngine.js';
+import { getLocalConversation, validateChatMessage } from '../src/lib/localChat.js';
 import { validateRoomAnswer, validateRoomQuestion } from '../src/lib/roomQuestions.js';
+import { normalizeRoomCode, validateRoomCode } from '../src/lib/roomInput.js';
 
 test('player rotation wraps from the last player', () => {
   assert.equal(nextPlayerIndex(0, 10), 1);
@@ -42,4 +44,26 @@ test('Ask Anything answers enforce non-empty text and the server length limit', 
   assert.match(validateRoomAnswer('  '), /answer/i);
   assert.equal(validateRoomAnswer('  I would choose jazz.  '), '');
   assert.match(validateRoomAnswer('x'.repeat(1001)), /1000/);
+});
+
+test('room codes normalize separators and reject ambiguous alphabet characters', () => {
+  assert.equal(normalizeRoomCode('abcd-efgh'), 'ABCDEFGH');
+  assert.equal(validateRoomCode('abcd efgh'), '');
+  assert.match(validateRoomCode('ABC0EFGH'), /digits 2–9/);
+  assert.match(validateRoomCode('ABC'), /8-character/);
+});
+
+test('chat messages reject empty and oversized bodies', () => {
+  assert.match(validateChatMessage('  '), /message/i);
+  assert.equal(validateChatMessage('  Hello there  '), '');
+  assert.match(validateChatMessage('x'.repeat(1001)), /1000/);
+});
+
+test('local chat threads include only messages exchanged by the selected players', () => {
+  const messages = [
+    { from: 0, to: 1, text: 'Question', createdAt: '2026-12-19T10:00:00.000Z' },
+    { from: 2, to: 1, text: 'Other thread', createdAt: '2026-12-19T10:01:00.000Z' },
+    { from: 1, to: 0, text: 'Reply', createdAt: '2026-12-19T10:02:00.000Z' },
+  ];
+  assert.deepEqual(getLocalConversation(messages, 0, 1).map(message => message.text), ['Question', 'Reply']);
 });

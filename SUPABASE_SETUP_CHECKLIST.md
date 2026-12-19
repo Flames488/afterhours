@@ -11,8 +11,8 @@ You do **not** need to create tables manually. The migration file creates them a
 ## B. Run the migration
 1. Open **SQL Editor** in your Supabase project.
 2. Click **New query**.
-3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, then `20261218000200_harden_truth_dare_room_rpcs.sql`, then `20261218000300_room_questions.sql`.
-4. If migration 001 has already been run, **do not rerun or edit it**. Run only unapplied migrations 002 and 003, in order. If 002 is already applied, run only 003.
+3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, then `20261218000200_harden_truth_dare_room_rpcs.sql`, `20261218000300_room_questions.sql`, and `20261219000400_room_chat_messages.sql`.
+4. If migration 001 has already been run, **do not rerun or edit it**. Check each later migration's applied state and run only missing migrations in numerical order. Migration 003 may already have been applied manually; do not rerun it blindly. Migration 004 is new for room chat.
 5. To inspect Supabase CLI migration history, run:
 
    ```sql
@@ -20,10 +20,10 @@ You do **not** need to create tables manually. The migration file creates them a
    ```
 
    Manually running SQL in the SQL Editor may not register it in that ledger; confirm manual execution records separately.
-6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`, and `room_questions`.
-7. Confirm RLS is enabled for all four tables. The relevant migrations enable it.
-8. Confirm `game_rooms`, `game_players`, `game_custom_prompts`, and `room_questions` are included in the `supabase_realtime` publication (Database → Publications). The migrations attempt to add them automatically.
-9. Schedule `public.cleanup_expired_room_questions()` (for example, daily with Supabase Cron) so expired private questions and replies are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
+6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`, `room_questions`, and `room_chat_messages`.
+7. Confirm RLS is enabled for all five tables. The relevant migrations enable it.
+8. Confirm those tables are included in the `supabase_realtime` publication (Database → Publications). The migrations attempt to add them automatically.
+9. Schedule `public.cleanup_expired_room_questions()` and `public.cleanup_expired_room_chat_messages()` (for example, daily with Supabase Cron) so expired private messages are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
 
 ## C. Set local environment variables
 1. Copy `.env.example` to `.env` in the project root.
@@ -58,9 +58,10 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_your_public_key
 7. Select a prompt and confirm it appears on both devices.
 8. Complete/skip the turn and confirm the next player updates on both devices.
 9. Test a custom prompt and test 18+ only after every player has opted in.
+10. Open room chat on both devices, exchange messages, and verify that a guest in another room cannot read them.
 
 If a room update does not arrive immediately, the app also refreshes room state every seven seconds. If the browser loses its network, restore the same browser session; anonymous guest identity is not recoverable after site data is cleared or on a different device.
 
 ## F. Optional scheduled cleanup
 1. Use Supabase Cron (or pg_cron) to call `select public.cleanup_expired_game_rooms();` hourly.
-2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after migration 002 and review the returned results.
+2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after each required migration and review the returned results, especially the RLS, RPC privilege, and Realtime publication checks for `room_chat_messages`.

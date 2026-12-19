@@ -1,37 +1,31 @@
-# Testing Report
+# AfterHours testing report
 
-## Executed locally
-- `npm ci` — passed from the lockfile; npm reported 0 vulnerabilities.
-- `npm test` — passed, 7 tests.
-- `npm run build` — passed.
-- Generated PWA artifacts verified: service worker placeholders are expanded; manifest, SVG/PNG icons and worker exist in `dist`.
-- Production preview HTTP check passed (200) for `/`, `/manifest.webmanifest`, `/sw.js` and `/icons/afterhours-192.png`.
-- `git diff --check` — passed.
+## Automated checks
 
-Updated prompt library contains 119 truths and 83 dares. The additional content is a small safe subset of the list supplied by the owner; explicit, coercive, privacy-invasive and intimate-image prompts were not added.
+- `npm test` — passed, 10/10 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, and local chat validation/thread filtering.
+- `npm run build` — passed. Vite emitted a non-fatal advisory because the minified main JavaScript chunk is 526.80 kB (500 kB advisory threshold); no warning was suppressed.
+- `git diff --check` — passed before the final report edits; rerun before commit.
+- Migrations 001–003 — confirmed unchanged in the working diff. Migration 004 is new.
 
-Build note: Vite reported that the main JavaScript chunk is 514.86 kB, above its 500 kB advisory threshold. The build completed successfully; no build warning was suppressed.
+## Browser and live-backend checks
 
-## Automated coverage
-- 2–10 player turn wrapping.
-- Prompt no-repeat selection.
-- Category exhaustion fallback.
-- Empty category handling.
-- Custom prompt length validation.
-- Ask Anything question and answer input validation.
+- A live Supabase API test used two anonymous guest identities to create and join a room; the host observed both members and the test room was ended.
+- In the current UI test, a real room was created and the host reached the lobby.
+- Pass & Play was exercised in Chrome at offline network settings: cached app reload, prompt selection, skip/turn changes, custom prompt, local chat/reply handoffs, restart, and confirmed exit. No Supabase request was observed during the offline local gameplay flow.
+- Chat privacy was checked on the shared device: the message body was hidden on the handoff screen until the intended recipient accepted the phone.
+- Emulated responsive widths of 320, 375, 430, 768, 1024, and 1366 px showed no horizontal overflow in the tested screens. Small-screen game/chat views were also checked.
 
-## Live checks from the latest audit
-- Frontend bundle references `https://utdwawlwfotfgodxyhfd.supabase.co`.
-- Anonymous sign-in succeeded after the project setting reported enabled. The check created one anonymous Auth record and did not create room/game records.
-- Vercel homepage and its frontend bundle returned successfully (HTTP 200); the earlier timeout was not reproduced during that check.
+## Not verified
 
-## Not executed / unverified
-- Migration 003 has not been applied to the live Supabase project; its SQL, RLS policy, publication and RPC behavior have not been verified against a database.
-- Migration 002 has not been applied to the live Supabase project (per the latest owner status); no live schema or RLS check has been run after it.
-- The exact applied migration history is unverified; the owner reported migration 001 was run manually.
-- Cross-device Ask Anything, room synchronization, host removal, reconnect/host departure, simultaneous actions and expired-room cleanup have not been tested against live Supabase.
-- The historical cause of the Vercel timeout and behavior from the owner's network remain unverified.
-- Actual PWA installation, offline reload/Pass & Play, service-worker update acceptance, and responsive visual checks on real phone/tablet/desktop browsers were not executed.
-- The separate numbered 1–400 session is not available until the owner supplies a complete approved file; no placeholder or replacement questions were used.
+- UI joining and lobby synchronization with two independent browser profiles/devices. A prior two-tab attempt shared the same browser profile and guest identity, so it was not a valid two-player UI check.
+- Online chat delivery, Realtime behavior, and room-isolation RLS after deployment: migration 004 has not been applied to the live Supabase project.
+- Exact applied state of migrations 002 and 003. The owner previously reported 002 was awaiting manual application; migration 003 may already have been manually applied. A SQL Editor run may not appear in the CLI migration ledger.
+- Physical-device rendering, PWA installation, and explicit service-worker update acceptance.
+- A prior interrupted UI test may have left a test room active; its identity/state is unknown.
 
-Live online checks require applying unapplied migrations 002 and 003 in Supabase and using at least two separate browser/device sessions. Migration 001 must not be rerun.
+## Required manual Supabase actions
+
+1. Check the project's migration history and manually executed SQL records. Do not rerun migration 001. Apply only missing migrations 002 and 003, if applicable, then apply `20261219000400_room_chat_messages.sql` once.
+2. Run `supabase/VERIFY_AFTER_MIGRATION.sql`; verify RLS is enabled, chat direct writes are revoked, only authenticated members can read, authenticated users can call the send RPC, cleanup is privileged, and the chat table is in `supabase_realtime`.
+3. Use separate browser profiles/devices to test create, join, shared lobby/game state, ongoing chat and replies, and inability of another room's member to read chat.
+4. Schedule `cleanup_expired_room_chat_messages()` and, if migration 003 is active, `cleanup_expired_room_questions()`. Confirm and end or allow expiry of any orphaned test room.

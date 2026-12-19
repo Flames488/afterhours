@@ -2,13 +2,13 @@
 select table_name
 from information_schema.tables
 where table_schema = 'public'
-  and table_name in ('game_rooms','game_players','game_custom_prompts','room_questions')
+  and table_name in ('game_rooms','game_players','game_custom_prompts','room_questions','room_chat_messages')
 order by table_name;
 
 select schemaname, tablename, rowsecurity
 from pg_tables
 where schemaname = 'public'
-  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions')
+  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions','room_chat_messages')
 order by tablename;
 
 select routine_name
@@ -19,7 +19,8 @@ where routine_schema = 'public'
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
-    'cleanup_expired_room_questions'
+    'cleanup_expired_room_questions','send_room_chat_message',
+    'cleanup_expired_room_chat_messages'
   )
 order by routine_name;
 
@@ -38,7 +39,8 @@ where n.nspname = 'public'
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
-    'cleanup_expired_room_questions'
+    'cleanup_expired_room_questions','send_room_chat_message',
+    'cleanup_expired_room_chat_messages'
   )
 order by p.proname, arguments;
 
@@ -46,19 +48,21 @@ select pubname, schemaname, tablename
 from pg_publication_tables
 where pubname = 'supabase_realtime'
   and schemaname = 'public'
-  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions')
+  and tablename in ('game_rooms','game_players','game_custom_prompts','room_questions','room_chat_messages')
 order by tablename;
 
 select schemaname, tablename, policyname, roles, cmd, qual
 from pg_policies
-where schemaname = 'public' and tablename = 'room_questions'
+where schemaname = 'public' and tablename in ('room_questions','room_chat_messages')
 order by policyname;
 
-select has_table_privilege('anon', 'public.room_questions', 'select') as anon_can_read,
-       has_table_privilege('authenticated', 'public.room_questions', 'select') as authenticated_has_select_grant,
-       has_table_privilege('authenticated', 'public.room_questions', 'insert') as authenticated_can_insert_directly,
-       has_table_privilege('authenticated', 'public.room_questions', 'update') as authenticated_can_update_directly,
-       has_table_privilege('authenticated', 'public.room_questions', 'delete') as authenticated_can_delete_directly;
+select table_name,
+       has_table_privilege('anon', format('public.%I', table_name), 'select') as anon_can_read,
+       has_table_privilege('authenticated', format('public.%I', table_name), 'select') as authenticated_has_select_grant,
+       has_table_privilege('authenticated', format('public.%I', table_name), 'insert') as authenticated_can_insert_directly,
+       has_table_privilege('authenticated', format('public.%I', table_name), 'update') as authenticated_can_update_directly,
+       has_table_privilege('authenticated', format('public.%I', table_name), 'delete') as authenticated_can_delete_directly
+from (values ('room_questions'), ('room_chat_messages')) as checked_tables(table_name);
 
 -- Verify privileged mutation functions require an authenticated user and do not expose direct writes.
 select routine_name, routine_schema
@@ -68,7 +72,8 @@ where routine_schema = 'public'
     'create_game_room','join_game_room','set_player_ready','set_player_adult_consent',
     'start_game_room','select_game_prompt','advance_game_turn','add_room_custom_prompt',
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
-    'ask_room_question','answer_room_question','cleanup_expired_room_questions'
+    'ask_room_question','answer_room_question','cleanup_expired_room_questions',
+    'send_room_chat_message','cleanup_expired_room_chat_messages'
   )
 order by routine_name, grantee;
 

@@ -1,12 +1,19 @@
 import { ensureGuestSession, rpc, supabase } from './supabase';
+import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './roomInput';
 
 export async function createRoom({ name, avatar, allowAdult = false, allowCustom = true }) {
+  const nameError = validateDisplayName(name);
+  if (nameError) throw new Error(nameError);
   await ensureGuestSession();
-  return rpc('create_game_room', { p_name: name, p_avatar: avatar, p_allow_adult: allowAdult, p_allow_custom: allowCustom });
+  return rpc('create_game_room', { p_name: name.trim(), p_avatar: avatar, p_allow_adult: allowAdult, p_allow_custom: allowCustom });
 }
 export async function joinRoom({ code, name, avatar }) {
+  const codeError = validateRoomCode(code);
+  if (codeError) throw new Error(codeError);
+  const nameError = validateDisplayName(name);
+  if (nameError) throw new Error(nameError);
   await ensureGuestSession();
-  return rpc('join_game_room', { p_code: code.trim().toUpperCase(), p_name: name, p_avatar: avatar });
+  return rpc('join_game_room', { p_code: normalizeRoomCode(code), p_name: name.trim(), p_avatar: avatar });
 }
 export async function setReady(roomId, ready) { return rpc('set_player_ready', { p_room_id: roomId, p_ready: ready }); }
 export async function updateRoomSettings(roomId, allowAdult, allowCustom) { return rpc('update_game_room_settings', { p_room_id: roomId, p_allow_adult: allowAdult, p_allow_custom: allowCustom }); }
@@ -35,6 +42,12 @@ export async function answerRoomQuestion(questionId, answerText) {
     p_answer_text: answerText,
   });
 }
+export async function sendRoomChatMessage(roomId, messageText) {
+  return rpc('send_room_chat_message', {
+    p_room_id: roomId,
+    p_message_text: messageText,
+  });
+}
 export async function fetchRoom(roomId) {
   const [{ data: room, error: roomError }, { data: players, error: playersError }, { data: custom, error: customError }] = await Promise.all([
     supabase.from('game_rooms').select('*').eq('id', roomId).single(),
@@ -59,6 +72,16 @@ export async function fetchRoomQuestions(roomId) {
   if (error) throw error;
   return data || [];
 }
+export async function fetchRoomChatMessages(roomId) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('room_chat_messages')
+    .select('id,room_id,sender_user_id,message_text,created_at')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
 export function subscribeRoom(roomId, onChange) {
   const channel = supabase.channel(`game-room-${roomId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_rooms', filter: `id=eq.${roomId}` }, onChange)
@@ -72,5 +95,12 @@ export function subscribeRoomQuestions(roomId, onChange) {
   const channel = supabase.channel(`room-questions-${roomId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'room_questions', filter: `room_id=eq.${roomId}` }, onChange)
     .subscribe();
+  return () => supabase.removeChannel(channel);
+}
+export function subscribeRoomChat(roomId, onChange, onStatus = () => {}) {
+  if (!supabase) return () => {};
+  const channel = supabase.channel(`room-chat-${roomId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
+    .subscribe(status => onStatus(status));
   return () => supabase.removeChannel(channel);
 }
