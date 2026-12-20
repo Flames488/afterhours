@@ -8,6 +8,8 @@ import {
   acceptLocalNumberedHandoff,
   chooseLocalNumberedQuestion,
   createLocalNumberedSession,
+  getLocalNumberedReplyForNextAsker,
+  getRoomNumberedReplyForRecipient,
   submitLocalNumberedAnswer,
   submitLocalNumberedReply,
   validateNumberedAnswer,
@@ -102,6 +104,46 @@ test('local numbered questions rotate, retain used questions, and gate answer/re
   assert.equal(session.handoff, 'next');
   assert.throws(() => chooseLocalNumberedQuestion(session, 17, 0, 3), /already used/i);
   assert.equal(validateNumberedAnswer('  '), 'Write an answer before sending.');
+});
+
+test('400-question replies become visible only to the intended next player after handoff', () => {
+  let local = createLocalNumberedSession(3);
+  local = chooseLocalNumberedQuestion(local, 17, 1, 3);
+  local = acceptLocalNumberedHandoff(local);
+  local = submitLocalNumberedAnswer(local, 'An answer');
+  local = acceptLocalNumberedHandoff(local);
+  local = submitLocalNumberedReply(local, 'A reply');
+  assert.equal(getLocalNumberedReplyForNextAsker(local), null);
+  local = acceptLocalNumberedHandoff(local);
+  assert.equal(getLocalNumberedReplyForNextAsker(local)?.reply, 'A reply');
+  local = chooseLocalNumberedQuestion(local, 18, 2, 3);
+  assert.equal(getLocalNumberedReplyForNextAsker(local), null);
+
+  let finalLocal = createLocalNumberedSession(2);
+  finalLocal = {
+    ...finalLocal,
+    usedQuestionNumbers: Array.from({ length: 399 }, (_, index) => index + 1),
+  };
+  finalLocal = chooseLocalNumberedQuestion(finalLocal, 400, 1, 2);
+  finalLocal = acceptLocalNumberedHandoff(finalLocal);
+  finalLocal = submitLocalNumberedAnswer(finalLocal, 'Final answer');
+  finalLocal = acceptLocalNumberedHandoff(finalLocal);
+  finalLocal = submitLocalNumberedReply(finalLocal, 'Final reply');
+  assert.equal(finalLocal.phase, 'complete');
+  assert.equal(getLocalNumberedReplyForNextAsker(finalLocal)?.reply, 'Final reply');
+
+  const session = { id: 'session-1', state: 'selecting', next_user_id: 'player-b' };
+  const message = {
+    session_id: 'session-1',
+    message_kind: 'reply',
+    recipient_user_id: 'player-b',
+    sender_user_id: 'player-a',
+    message_text: 'A reply',
+  };
+  assert.equal(getRoomNumberedReplyForRecipient(session, [message], 'player-b'), message);
+  assert.equal(getRoomNumberedReplyForRecipient(session, [message], 'player-a'), null);
+  assert.equal(getRoomNumberedReplyForRecipient(session, [{ ...message, session_id: 'old-session' }], 'player-b'), null);
+  assert.equal(getRoomNumberedReplyForRecipient({ ...session, state: 'completed' }, [message], 'player-b'), message);
 });
 
 test('approved 400-question importer requires contiguous numbering and unique text', () => {

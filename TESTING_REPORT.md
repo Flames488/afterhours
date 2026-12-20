@@ -43,6 +43,7 @@
 - Real Chrome directory/selection audit: rebuilt 390×844 Pass & Play flow opened 400 Questions repeatedly, loaded the numbered directory, searched/staged question 1, sent it and reached the private handoff with no horizontal overflow. This is a real rendered-browser pass.
 - Real two-player Supabase 400 audit: two anonymous identities created/joined/started a room, question 1 was selected for the guest, the guest answer and host reply were stored for question 1, and the test room was ended. This verifies RPC delivery and answer/reply persistence, not a complete rendered browser UI across two physical devices.
 - Pass & Play restart regression: in an isolated headless Chrome profile, staged a numbered question, exited, started a fresh local game, reopened the directory, and confirmed 400 questions were present with no stale selection. This verifies the UI reset behavior; it does not exercise online multiplayer.
+- 400 reply delivery regression: automated suite passed 15/15. In isolated Chrome, completed a Pass & Play round (select question, hand off to answerer, submit answer, hand off to asker, submit reply, hand off to next player); the answer and reply controls appeared for the right players and the recipient saw the exact reply alongside all 400 questions. Online reply recipient/session filtering is covered by a focused unit test. A rendered two-device answer/reply round was not completed in this run.
 
 ## Required manual Supabase actions
 

@@ -6,7 +6,7 @@ import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomCh
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
-import { validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
+import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
@@ -469,6 +469,7 @@ export default function OnlineGame({ onBack }) {
     setNotice('');
   };
   const playerOrder = useMemo(()=>players,[players]);
+  const replyForMe = getRoomNumberedReplyForRecipient(questionSession, questionMessages, userId);
 
   if(!isSupabaseConfigured) return <section className="panel narrow"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back</button><div className="step-label">ONLINE MULTIPLAYER</div><h2>One small setup step.</h2><p className="muted">The online game is implemented, but it needs your Supabase project credentials before it can create real rooms.</p><div className="safety-note"><ShieldCheck size={17}/><span>Create a <b>.env</b> file using the supplied <b>.env.example</b>. Do not put a service-role key in the frontend.</span></div></section>;
 
@@ -533,6 +534,7 @@ export default function OnlineGame({ onBack }) {
       <h2>{screen==='truth-categories'?'Get honest.':'Bring the energy.'}</h2><p className="muted">Choose a category to reveal one unused prompt.</p>
       <div className="category-list">{(screen==='truth-categories'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map((c,i)=><button className="category-row" key={c} onClick={()=>getPrompt(screen==='truth-categories'?'truth':'dare',c)}><span className="category-number">{String(i+1).padStart(2,'0')}</span><span><b>{c}</b><small>{screen==='truth-categories'?'Truth questions':'Dare challenges'}</small></span><ArrowRight size={17}/></button>)}</div>
     </>}
+    {screen==='400' && replyForMe && <div className="numbered-message" role="status"><span>Reply from {players.find(player=>player.user_id===replyForMe.sender_user_id)?.display_name||'the original asker'}</span><p>{replyForMe.message_text}</p></div>}
     {screen==='400' && <>
       <button className="back-link" onClick={()=>setScreen(room?.status==='waiting'?'lobby':'game')}><ArrowLeft size={15}/> Back to room</button>
       <div className="numbered-heading"><div><div className="step-label">400 QUESTIONS</div><h2>Ask. Answer. Reply.</h2></div>{host&&numberedBank.valid&&<button className="text-btn" type="button" onClick={restart400} disabled={loading}><RefreshCw size={15}/> Restart</button>}</div>

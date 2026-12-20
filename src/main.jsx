@@ -9,7 +9,7 @@ import promptLibrary from './data/prompts.json';
 import { nextPlayerIndex, pickUnusedPrompt, validateCustomPrompt } from './lib/gameEngine';
 import { getLocalConversation, validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
-import { acceptLocalNumberedHandoff, chooseLocalNumberedQuestion, createLocalNumberedSession, submitLocalNumberedAnswer, submitLocalNumberedReply, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
+import { acceptLocalNumberedHandoff, chooseLocalNumberedQuestion, createLocalNumberedSession, getLocalNumberedReplyForNextAsker, submitLocalNumberedAnswer, submitLocalNumberedReply, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const colors = ['#a78bfa','#fb7185','#38bdf8','#fbbf24','#34d399','#f472b6','#818cf8','#fb923c'];
@@ -142,7 +142,7 @@ function App(){
   catch(error){notify(error.message||'Could not send the answer');}
  };
  const submitNumberedReply=()=>{
-  try{setNumberedSession(submitLocalNumberedReply(numberedSession,numberedReplyDraft));setNumberedReplyDraft('');}
+  try{const nextSession=submitLocalNumberedReply(numberedSession,numberedReplyDraft);setNumberedSession(nextSession);if(nextSession.phase==='complete')setCurrent(nextSession.nextAskerIndex);setNumberedReplyDraft('');}
   catch(error){notify(error.message||'Could not send the reply');}
  };
  const submitTruthAnswer=()=>{
@@ -151,7 +151,11 @@ function App(){
   setHistory(items=>items.map((item,index)=>index===items.length-1?{...item,answer:text}:item));
   setTruthAnswerSent(true);notify('Answer sent');
  };
- const acceptNumberedHandoff=()=>setNumberedSession(session=>acceptLocalNumberedHandoff(session));
+ const acceptNumberedHandoff=()=>{
+  const recipientIndex=numberedSession.handoff==='answerer'?numberedSession.answererIndex:numberedSession.handoff==='asker'?numberedSession.askerIndex:numberedSession.nextAskerIndex;
+  if(Number.isInteger(recipientIndex))setCurrent(recipientIndex);
+  setNumberedSession(session=>acceptLocalNumberedHandoff(session));
+ };
  const skipLocalNumberedQuestion=()=>{
   setNumberedSession(session=>({
    ...session,
@@ -178,6 +182,7 @@ function App(){
  };
  return <div className="app-shell"><div className="ambient a1"/><div className="ambient a2"/><header className="topbar"><button className="brand" onClick={()=>mode==='local'&&['handoff','game','categories','challenge','settings','local-chat-select','local-chat-compose','local-chat-handoff','local-chat-thread','numbered-400'].includes(page)?requestConfirm('exit'):setPage('home')}><span className="brand-mark"><Flame size={19}/></span><span>after<span className="brand-accent">hours</span></span></button><div className="top-actions"><span className="online-pill"><i/> PARTY MODE</span><PwaControls/>{mode==='local'&&['handoff','game','categories','challenge','settings','local-chat-select','local-chat-compose','local-chat-handoff','local-chat-thread','numbered-400'].includes(page)&&<button className="exit-game-btn" type="button" onClick={()=>requestConfirm('exit')} aria-label="Exit Pass & Play"><LogOut size={16}/><span>Exit game</span></button>}<button className="icon-btn" onClick={()=>setPage('settings')} aria-label="Settings"><Settings size={18}/></button></div></header>
  <main className="main">
+ {page==='numbered-400'&&getLocalNumberedReplyForNextAsker(numberedSession)&&<div className="numbered-message" role="status"><span>Reply from {players[numberedSession.history.at(-1).askerIndex]?.name||'the original asker'}</span><p>{numberedSession.history.at(-1).reply}</p></div>}
  {page==='home'&&<section className="hero"><div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE CLASSIC PARTY GAME, REIMAGINED</div><h1>Make tonight<br/> <span>unforgettable.</span></h1><p className="lead">The questions get bolder. The dares get wilder. The memories last longer.</p><div className="hero-buttons"><button className="primary-btn" onClick={()=>{setMode('local');setPage('setup')}}><Smartphone size={18}/> Pass & Play <ArrowRight size={17}/></button><button className="secondary-btn" onClick={()=>{setMode('online');setPage('online')}}><Globe2 size={18}/> Play Online</button></div><div className="hero-meta"><span><Users size={15}/> 2–10 players</span><span><ShieldCheck size={15}/> Your comfort, your rules</span></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="glow-disc"><div className="bottle">🍾</div></div><div className="floating-card card-truth"><span className="mini-icon truth-icon">?</span><div><b>TRUTH</b><small>Spill something...</small></div></div><div className="floating-card card-dare"><span className="mini-icon dare-icon">✦</span><div><b>DARE</b><small>Prove it.</small></div></div><div className="spark s1">✦</div><div className="spark s2">✧</div><div className="spark s3">✦</div></div><div className="feature-strip"><div><span className="feature-icon"><Users size={17}/></span><b>2–10 players</b><small>Bring your whole crew</small></div><div><span className="feature-icon"><Zap size={17}/></span><b>Instant fun</b><small>No complicated setup</small></div><div><span className="feature-icon"><LockKeyhole size={17}/></span><b>Private by design</b><small>No public profiles</small></div></div></section>}
  {page==='setup'&&<section className="panel narrow"><button className="back-link" onClick={()=>setPage('home')}><ArrowLeft size={16}/> Back</button><div className="step-label">PASS & PLAY <span>· 01 / 02</span></div><h2>Who's in the room?</h2><p className="muted">Add everyone playing. You can have 2 to 10 players.</p><div className="player-list">{players.map((p,i)=><div className="player-row" key={i}><span className="avatar" style={{background:colors[i%colors.length]+'22'}}>{p.avatar}</span><div className="player-info"><b>{p.name}</b><small>Player {i+1}</small></div><button className="remove-btn" onClick={()=>removePlayer(i)} aria-label="Remove player"><X size={16}/></button></div>)}</div><div className="add-player"><input value={draft} maxLength={18} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addPlayer()} placeholder="Enter a player name..."/><button className="add-btn" onClick={addPlayer}><Plus size={17}/> Add</button></div><div className="inline-note"><ShieldCheck size={16}/> Names stay on this device in Pass & Play.</div><button className="primary-btn full" onClick={()=>setPage('avatars')}>Choose avatars <ArrowRight size={17}/></button></section>}
  {page==='avatars'&&<section className="panel narrow"><button className="back-link" onClick={()=>setPage('setup')}><ArrowLeft size={16}/> Back</button><div className="step-label">PASS & PLAY <span>· 02 / 02</span></div><h2>Make it yours.</h2><p className="muted">Choose an avatar for each player.</p><div className="avatar-editor">{players.map((p,i)=><div className="avatar-edit-row" key={i}><div><span className="avatar big" style={{background:colors[i%colors.length]+'22'}}>{p.avatar}</span><b>{p.name}</b></div><div className="avatar-options">{avatars.slice(0,8).map(a=><button key={a} className={p.avatar===a?'selected':''} onClick={()=>setPlayers(players.map((x,n)=>n===i?{...x,avatar:a}:x))}>{a}</button>)}</div></div>)}</div><button className="primary-btn full" onClick={startGame}>Let's play <Play size={17}/></button></section>}

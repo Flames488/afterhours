@@ -111,3 +111,24 @@ export function acceptLocalNumberedHandoff(session) {
   if (!['answerer', 'asker', 'next'].includes(session?.handoff)) return session;
   return { ...session, handoff: null };
 }
+
+export function getLocalNumberedReplyForNextAsker(session) {
+  const latest = session?.history?.at(-1);
+  if (
+    !['selecting', 'complete'].includes(session?.phase) ||
+    session.handoff ||
+    latest?.answererIndex !== session.nextAskerIndex
+  ) return null;
+  return latest;
+}
+
+export function getRoomNumberedReplyForRecipient(session, messages, userId) {
+  if (!userId || !['selecting', 'completed'].includes(session?.state) || session.next_user_id !== userId) return null;
+  const latest = messages.at(-1);
+  if (
+    latest?.session_id !== session.id ||
+    latest.message_kind !== 'reply' ||
+    latest.recipient_user_id !== userId
+  ) return null;
+  return latest;
+}
