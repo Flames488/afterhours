@@ -35,6 +35,8 @@ This audit covers the current source, Supabase migrations, local automated tests
 - **Online refresh recovery:** refreshing the browser previously returned to the app home even though `afterhours-online-room` still held the room ID. Initial App hydration now detects that key and mounts the online room screen.
 - **Duplicate chat notifications:** chat and 400 notifications were not deduplicated by event ID and could repeat after polling/Realtime reloads. Incoming messages now use per-room and per-400-message ID sets, while initial history is seeded without a sound.
 - **Double question send:** the 400 send path now has an in-flight guard and selection remains staged until the RPC succeeds. A failed send leaves the exact question and recipient retryable.
+- **Staged selection reopening:** reopening 400 Questions no longer clears an unsent staged question or recipient. A successful send clears it immediately before fetching state, and Cancel/Restart clear it explicitly.
+- **Duplicate answer/reply submissions:** online 400 answer and reply paths now have separate in-flight guards, and server state/RLS prevents unauthorized or duplicate phase transitions.
 
 ## Remaining risks / owner actions
 

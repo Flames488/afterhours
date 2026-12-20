@@ -64,6 +64,8 @@ export default function OnlineGame({ onBack }) {
   const seenQuestionMessageIds = useRef(new Set());
   const sendChatInFlight = useRef(false);
   const sendQuestionInFlight = useRef(false);
+  const submitAnswerInFlight = useRef(false);
+  const submitReplyInFlight = useRef(false);
   const chatNotificationsInitialized = useRef(false);
   const questionNotificationsInitialized = useRef(false);
 
@@ -314,7 +316,6 @@ export default function OnlineGame({ onBack }) {
     event?.preventDefault?.();
     event?.stopPropagation?.();
     questionNotificationsInitialized.current = false;
-    setSelectedQuestionNumber(null);
     setQuestionSearch('');
     try {
       const saved = JSON.parse(localStorage.getItem('afterhours-numbered-selection') || 'null');
@@ -342,6 +343,8 @@ export default function OnlineGame({ onBack }) {
     setQuestionAnswer('');
     setQuestionReply('');
     setQuestionAnswerer('');
+    setSelectedQuestionNumber(null);
+    try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
     const result = await fetch400QuestionState(roomId);
     setQuestionSession(result.session);
     setQuestionMessages(result.messages);
@@ -365,12 +368,13 @@ export default function OnlineGame({ onBack }) {
     sendQuestionInFlight.current = true;
     try {
       await run(async () => {
-        await select400Question(roomId, selectedQuestionNumber, questionAnswerer);
+        const questionNumber = selectedQuestionNumber;
+        await select400Question(roomId, questionNumber, questionAnswerer);
+        setSelectedQuestionNumber(null);
+        try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
         const result = await fetch400QuestionState(roomId);
         setQuestionSession(result.session);
         setQuestionMessages(result.messages);
-        setSelectedQuestionNumber(null);
-        try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
       }, `Question ${selectedQuestionNumber} sent.`);
     } finally {
       sendQuestionInFlight.current = false;
@@ -380,25 +384,37 @@ export default function OnlineGame({ onBack }) {
     event.preventDefault();
     const answerError = validateNumberedAnswer(questionAnswer);
     if (answerError) { setError(answerError); return; }
-    await run(async () => {
-      await submit400Answer(roomId, questionAnswer.trim());
-      setQuestionAnswer('');
-      const result = await fetch400QuestionState(roomId);
-      setQuestionSession(result.session);
-      setQuestionMessages(result.messages);
-    }, 'Answer sent to the original asker.');
+    if (submitAnswerInFlight.current) return;
+    submitAnswerInFlight.current = true;
+    try {
+      await run(async () => {
+        await submit400Answer(roomId, questionAnswer.trim());
+        setQuestionAnswer('');
+        const result = await fetch400QuestionState(roomId);
+        setQuestionSession(result.session);
+        setQuestionMessages(result.messages);
+      }, 'Answer sent to the original asker.');
+    } finally {
+      submitAnswerInFlight.current = false;
+    }
   };
   const submitNumberedReply = async event => {
     event.preventDefault();
     const replyError = validateNumberedAnswer(questionReply);
     if (replyError) { setError(replyError); return; }
-    await run(async () => {
-      await submit400Reply(roomId, questionReply.trim());
-      setQuestionReply('');
-      const result = await fetch400QuestionState(roomId);
-      setQuestionSession(result.session);
-      setQuestionMessages(result.messages);
-    }, 'Reply sent. The next turn is ready.');
+    if (submitReplyInFlight.current) return;
+    submitReplyInFlight.current = true;
+    try {
+      await run(async () => {
+        await submit400Reply(roomId, questionReply.trim());
+        setQuestionReply('');
+        const result = await fetch400QuestionState(roomId);
+        setQuestionSession(result.session);
+        setQuestionMessages(result.messages);
+      }, 'Reply sent. The next turn is ready.');
+    } finally {
+      submitReplyInFlight.current = false;
+    }
   };
   const skipNumberedQuestion = async () => {
     await run(async () => {
