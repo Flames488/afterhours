@@ -45,6 +45,16 @@
 .online-heading-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .leave-game-btn{min-height:44px;color:#f3b3d5}
 .online-heading-actions{display:flex;align-items:center;gap:6px}
+.challenge-answer-section{max-width:520px;margin:-12px auto 20px;text-align:left}
+.challenge-answer-section label{display:block;margin:0 0 7px;color:#c8b9dc;font-size:12px;font-weight:800;letter-spacing:.08em}
+.challenge-answer-section textarea{width:100%;min-height:88px;padding:12px;border:1px solid #ffffff20;border-radius:12px;background:#0e0b16;color:#fff;font-size:16px;line-height:1.45;resize:vertical}
+.challenge-answer-section .primary-btn{margin-top:9px;min-height:46px}
+.numbered-answer-form{gap:8px}
+.numbered-question{padding:14px}
+.numbered-question h3{margin:7px 0 0}
+.numbered-answer-form textarea{min-height:92px}
+.question-directory-search{display:grid;gap:6px;margin:12px 0}
+.question-directory-search input{width:100%;min-height:48px;padding:11px 13px;border:1px solid #ffffff20;border-radius:12px;background:#0e0b16;color:#fff;font-size:16px}
 @media(max-width:760px){
  .numbered-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:55vh}
  .numbered-heading{align-items:flex-end}

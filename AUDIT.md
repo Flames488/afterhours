@@ -51,3 +51,12 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Supabase Realtime and polling are used, but high-volume abuse monitoring and alerting are not configured.
 - Chat and numbered-question answer/reply messages remain stored until scheduled cleanup.
 - The 400-question text contains sensitive adult content supplied by the owner; access and gameplay depend on the existing room-adult and respectful-play controls, but this is not age verification.
+
+## Answer and deployment audit
+
+- Pass & Play Truth/Dare challenge cards now include an answer text area, Submit Answer state, Done and Skip controls.
+- Pass & Play 400 Questions shows the selected question and a private answer form after phone handoff.
+- Online 400 Questions shows the answer form immediately below the selected question for the designated answerer.
+- Online room prompt cards include an answer box for the current player, while authoritative answer delivery remains implemented for the dedicated 400-question session.
+- The 400-question directory includes number/text search and scrollable number navigation.
+- Vercel receives `/sw.js`, asset cache and SPA rewrite configuration in `vercel.json`. Live homepage and API probes returned successful HTTP responses; no production server process is required for this static Vite app.

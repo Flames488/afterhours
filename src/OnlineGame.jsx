@@ -54,7 +54,10 @@ export default function OnlineGame({ onBack }) {
   const [questionAnswer,setQuestionAnswer] = useState('');
   const [questionReply,setQuestionReply] = useState('');
   const [questionAnswerer,setQuestionAnswerer] = useState('');
+  const [promptAnswerDraft,setPromptAnswerDraft] = useState('');
+  const [promptAnswerSent,setPromptAnswerSent] = useState(false);
   const [leaveConfirm,setLeaveConfirm] = useState(false);
+  const [questionSearch,setQuestionSearch] = useState('');
   const [notificationMuted,setNotificationMuted] = useState(false);
   const previousRoomMessageCount = useRef(0);
   const previousQuestionMessageCount = useRef(0);
@@ -282,9 +285,11 @@ export default function OnlineGame({ onBack }) {
     const available = [...base,...extra].filter(x=>!used.has(x.text));
     if(!available.length){setError('No unused prompts remain in this category. Choose another category.');return;}
     const chosen = available[Math.floor(Math.random()*available.length)];
+    setPromptAnswerDraft('');
+    setPromptAnswerSent(false);
     await run(async()=>{await selectPrompt(roomId,{type,category,prompt:chosen.text,turnNumber:room.turn_number});await refresh();setScreen('game');},'Prompt selected.');
   };
-  const next = async () => run(async()=>{await advanceTurn(roomId,room.turn_number);await refresh();},'Next turn.');
+  const next = async () => run(async()=>{setPromptAnswerDraft('');setPromptAnswerSent(false);await advanceTurn(roomId,room.turn_number);await refresh();},'Next turn.');
   const addCustom = async () => {
     const validationError = validateCustomPrompt(customText);
     if(validationError){setError(validationError);return;}
@@ -453,7 +458,7 @@ export default function OnlineGame({ onBack }) {
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
       <button className="secondary-btn full" onClick={open400Questions}>400 Questions <ArrowRight size={16}/></button>
-      {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2><div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
+      {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
       </> : <div className="safety-note"><Users size={17}/><span>Waiting for <b>{currentPlayer?.display_name}</b> to choose Truth or Dare. The game updates automatically.</span></div>}
@@ -505,7 +510,7 @@ export default function OnlineGame({ onBack }) {
             <select id="question-answerer" value={questionAnswerer} onChange={event=>setQuestionAnswerer(event.target.value)}>
               <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
-            <div className="numbered-grid">{numberedBank.questions.map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>selectNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
+            <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>selectNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
           </>}
         </>
       )}

@@ -30,6 +30,8 @@
 - Real Chrome viewport audit: 320×568, 360×800, 375×812, 390×844, 430×932, 768×1024, 1024×768 and 1440×900 returned no horizontal overflow or clipped primary buttons on both the home/game-choice screen and 400 Questions screen. Observed home scroll widths matched viewport widths except 360×800 (345/360) and 375×812 (360/375), both with no overflow; 400 Questions matched each viewport width.
 - 400-question JSON bank verification: 400 questions loaded, 400 unique texts, numbers 1–400 contiguous.
 - Live custom-prompt audit: a real anonymous host added a custom truth prompt; an immediate duplicate submission was rejected by the Supabase RPC.
+- Answer UI implementation: production build and unit tests pass. Browser DOM inspection of the answer textarea at 320px/390px was attempted but did not complete; no visual pass is claimed.
+- Production connectivity: homepage returned HTTP 200 in 5.11 seconds, JavaScript asset in 1.57 seconds, manifest HTTP 200, and Supabase REST in 0.97 seconds. The historical timeout is not reproduced as a server-outage; Vercel cache/security headers and SPA rewrites are included in `vercel.json`.
 - Live leave audit: a real anonymous guest successfully called `leave_game_room`; the host was then able to end the test room.
 - Migration 006 skip RPC: not applied in the live project; live probe could not resolve it and it must not be reported as verified.
 
