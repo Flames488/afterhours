@@ -42,6 +42,7 @@
 - Final state fix verification: staged 400 selection now survives reopening and is cleared only by success, cancel or restart; answer/reply/send operations have in-flight guards. Live cross-system RPC audit passed messaging persistence, cross-room isolation, 400 answer/reply persistence and Migration 006 resolution.
 - Real Chrome directory/selection audit: rebuilt 390×844 Pass & Play flow opened 400 Questions repeatedly, loaded the numbered directory, searched/staged question 1, sent it and reached the private handoff with no horizontal overflow. This is a real rendered-browser pass.
 - Real two-player Supabase 400 audit: two anonymous identities created/joined/started a room, question 1 was selected for the guest, the guest answer and host reply were stored for question 1, and the test room was ended. This verifies RPC delivery and answer/reply persistence, not a complete rendered browser UI across two physical devices.
+- Pass & Play restart regression: in an isolated headless Chrome profile, staged a numbered question, exited, started a fresh local game, reopened the directory, and confirmed 400 questions were present with no stale selection. This verifies the UI reset behavior; it does not exercise online multiplayer.
 
 ## Required manual Supabase actions
 
