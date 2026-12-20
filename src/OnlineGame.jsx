@@ -7,6 +7,7 @@ import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
 import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
+import { getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
@@ -46,6 +47,7 @@ export default function OnlineGame({ onBack }) {
   const [customCategory,setCustomCategory] = useState('Getting to Know You');
   const [customText,setCustomText] = useState('');
   const [roomMessages,setRoomMessages] = useState([]);
+  const [unreadRoomMessages,setUnreadRoomMessages] = useState(0);
   const [chatDraft,setChatDraft] = useState('');
   const [chatConnection,setChatConnection] = useState('connecting');
   const [roomLoading,setRoomLoading] = useState(false);
@@ -61,13 +63,12 @@ export default function OnlineGame({ onBack }) {
   const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
   const seenRoomMessageIds = useRef(new Set());
-  const seenQuestionMessageIds = useRef(new Set());
   const sendChatInFlight = useRef(false);
   const sendQuestionInFlight = useRef(false);
   const submitAnswerInFlight = useRef(false);
   const submitReplyInFlight = useRef(false);
   const chatNotificationsInitialized = useRef(false);
-  const questionNotificationsInitialized = useRef(false);
+  const lastQuestionNotificationKey = useRef('');
 
 
   const me = players.find(p => p.user_id === userId);
@@ -120,7 +121,7 @@ export default function OnlineGame({ onBack }) {
           setPlayers(result.players);
           setCustom(result.custom);
           setError('');
-          setScreen(current => current === 'chat' ? current : result.room.status === 'waiting' ? 'lobby' : result.room.status === 'finished' ? 'finished' : 'game');
+          setScreen(current => getRoomScreenAfterRefresh(current, result.room.status));
         }
         loaded = true;
       } catch (error) {
@@ -150,8 +151,9 @@ export default function OnlineGame({ onBack }) {
   }, []);
 
   useEffect(() => {
-    if (!roomId || screen !== 'chat') return;
+    if (!roomId) return;
     let active = true;
+    let requestPending = false;
     const updateStatus = status => {
       if (!active) return;
       if (!navigator.onLine) setChatConnection('offline');
@@ -160,6 +162,8 @@ export default function OnlineGame({ onBack }) {
       else setChatConnection('connecting');
     };
     const load = async () => {
+      if (requestPending) return;
+      requestPending = true;
       try {
         const result = await fetchRoomChatMessages(roomId);
         if (active) {
@@ -171,14 +175,19 @@ export default function OnlineGame({ onBack }) {
             chatNotificationsInitialized.current = true;
           } else if (incoming.length > 0) {
             incoming.forEach(message => seenRoomMessageIds.current.add(message.id));
-            setNotice('New room message');
-            playNotificationSound();
+            if (screen !== 'chat') {
+              setUnreadRoomMessages(count => count + incoming.length);
+              setNotice(incoming.length === 1 ? 'New room message' : `${incoming.length} new room messages`);
+              playNotificationSound();
+            }
           }
           setRoomMessages(result);
           if (navigator.onLine && chatConnection === 'offline') setChatConnection('reconnecting');
         }
       } catch (error) {
         if (active) setError(friendlyError(error));
+      } finally {
+        requestPending = false;
       }
     };
     const onlineHandler = () => { setChatConnection('reconnecting'); load(); };
@@ -195,38 +204,39 @@ export default function OnlineGame({ onBack }) {
       unsubscribe();
       window.clearInterval(poll);
     };
-  }, [roomId, screen, userId]);
+  }, [roomId, screen, userId, notificationMuted]);
 
   useEffect(() => {
-    if (!roomId || screen !== '400') return;
+    if (!roomId || room?.status !== 'playing') return;
     let active = true;
+    let requestPending = false;
     const load = async () => {
+      if (requestPending) return;
+      requestPending = true;
       try {
         const result = await fetch400QuestionState(roomId);
         if (active) {
-          const incoming = result.messages.filter(message =>
-            message.sender_user_id !== userId && !seenQuestionMessageIds.current.has(message.id)
-          );
-          if (!questionNotificationsInitialized.current) {
-            result.messages.forEach(message => seenQuestionMessageIds.current.add(message.id));
-            questionNotificationsInitialized.current = true;
-          } else if (incoming.length > 0) {
-            incoming.forEach(message => seenQuestionMessageIds.current.add(message.id));
-            setNotice('New 400 Questions answer or reply');
+          const notification = getNumberedQuestionNotification(result.session, result.messages, userId);
+          if (notification && notification.key !== lastQuestionNotificationKey.current) {
+            lastQuestionNotificationKey.current = notification.key;
+            setNotice(notification.text);
             playNotificationSound();
+            setScreen('400');
           }
           setQuestionSession(result.session);
           setQuestionMessages(result.messages);
         }
       } catch (loadError) {
         if (active) setError(friendlyError(loadError));
+      } finally {
+        requestPending = false;
       }
     };
     load();
     const unsubscribe = subscribe400Questions(roomId, load);
     const poll = window.setInterval(load, 5000);
     return () => { active = false; unsubscribe(); window.clearInterval(poll); };
-  }, [roomId, screen, userId]);
+  }, [roomId, room?.status, userId, notificationMuted]);
 
   const run = async (fn, success, action = '') => {
     setLoading(true); setError(''); setNotice('');
@@ -247,6 +257,16 @@ export default function OnlineGame({ onBack }) {
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setQuestionSession(null);
+    setQuestionMessages([]);
+    setQuestionAnswer('');
+    setQuestionReply('');
+    setQuestionAnswerer('');
+    setSelectedQuestionNumber(null);
+    setUnreadRoomMessages(0);
+    seenRoomMessageIds.current.clear();
+    chatNotificationsInitialized.current = false;
+    lastQuestionNotificationKey.current = '';
     setRoomCode(codeValue);
     setRoomLoading(true);
     setRoomId(id);
@@ -286,7 +306,15 @@ export default function OnlineGame({ onBack }) {
     enterConnectedRoom(roomIdResult, normalizeRoomCode(code));
   };
   const doReady = async () => run(async()=>{await setReady(roomId,!me?.is_ready);await refresh();}, me?.is_ready?'You are marked as not ready.':'You are ready.');
-  const doStart = async () => run(async()=>{await startRoom(roomId);await refresh();},'Game started.');
+  const doStart = async () => run(async()=>{
+    await startRoom(roomId);
+    const result = await fetchRoom(roomId);
+    if (result.room.status !== 'playing') throw new Error('The room did not enter gameplay. Refresh the lobby and try again.');
+    setRoom(result.room);
+    setPlayers(result.players);
+    setCustom(result.custom);
+    setScreen('game');
+  },'Game started.','start');
   const copy = async () => { try { await navigator.clipboard.writeText(roomCode); setNotice('Room code copied.'); } catch { setNotice(`Share this code: ${roomCode}`); } };
 
   const getPrompt = async (type,category) => {
@@ -315,7 +343,6 @@ export default function OnlineGame({ onBack }) {
   const open400Questions = async event => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    questionNotificationsInitialized.current = false;
     setQuestionSearch('');
     try {
       const saved = JSON.parse(localStorage.getItem('afterhours-numbered-selection') || 'null');
@@ -428,7 +455,7 @@ export default function OnlineGame({ onBack }) {
   };
 
   const openChat = () => {
-    chatNotificationsInitialized.current = false;
+    setUnreadRoomMessages(0);
     setError('');
     setNotice('');
     setChatDraft('');
@@ -463,6 +490,16 @@ export default function OnlineGame({ onBack }) {
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setQuestionSession(null);
+    setQuestionMessages([]);
+    setQuestionAnswer('');
+    setQuestionReply('');
+    setQuestionAnswerer('');
+    setSelectedQuestionNumber(null);
+    setUnreadRoomMessages(0);
+    seenRoomMessageIds.current.clear();
+    chatNotificationsInitialized.current = false;
+    lastQuestionNotificationKey.current = '';
     setRoomCode('');
     setScreen('entry');
     setError('');
@@ -508,10 +545,10 @@ export default function OnlineGame({ onBack }) {
       <p className="muted tiny-note"><Users size={14}/> {players.length}/10 players · {players.length<2?'Need at least 2 players to start.':'Everyone must be ready.'}</p>
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow 18+ category</b><small>Every player must opt in separately</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></div>}
       <button className="primary-btn full" disabled={loading||me?.is_ready} onClick={doReady}>{me?.is_ready?'You are ready':'I am ready'} <Check size={16}/></button>
-      {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}><RefreshCw size={16}/> Start game</button>}
+      {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}>{loadingAction==='start'?<><LoaderCircle className="spin" size={16}/> Starting…</>:<><RefreshCw size={16}/> Start game</>}</button>}
       {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
-      <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
+      <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
@@ -519,7 +556,7 @@ export default function OnlineGame({ onBack }) {
       <div className="game-top"><div className="turn-chip">ROUND IN PROGRESS <span>· TURN {room.turn_number}</span></div><span className="ready-tag">{players.length} PLAYERS</span></div>
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
-      <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
+      <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
       {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
