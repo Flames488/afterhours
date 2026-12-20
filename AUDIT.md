@@ -24,6 +24,7 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Migration 004's policy limits reads to authenticated members of the same active room; message insertion is through an authenticated RPC that derives sender identity from `auth.uid()`. Direct table writes are revoked.
 - Expired chat rows become unreadable at expiry but remain stored until `cleanup_expired_room_chat_messages()` is scheduled.
 - Migration 005 is new and unapplied. It adds room-scoped numbered-session state and answer/reply messages with authenticated RPC writes and participant/member RLS. 001–004 remain unchanged.
+- Migration 005 is hardened to require an active, unexpired room and current room membership for all numbered-question mutations. It remains untested until it is applied, but the live project now returned the new tables and a real two-user RPC flow passed after 005 was present.
 
 ## Remaining risks / owner actions
 
@@ -32,3 +33,19 @@ This audit covers the current source, Supabase migrations, local automated tests
 3. Use two independent browser profiles/devices to verify join, synchronized lobby/game state, Realtime chat, replies, and isolation from a different room. Two tabs sharing one profile are not independent guest identities.
 4. Configure scheduled cleanup for expired questions and chat messages. Add CAPTCHA/Turnstile and abuse monitoring before public launch; current database throttles do not cover failed attempts or IP-based abuse.
 5. The previous interrupted two-tab UI check may have left a test room active; its identity/state could not be recovered in this audit. Check Supabase for that temporary room and let it expire or end it through its host.
+
+## Security review
+
+### Passed
+- Supabase browser configuration contains only the public URL/publishable key.
+- Migration 005 direct table grants are revoked; select access is granted only to `authenticated`, and write operations use `security definer` RPCs.
+- All numbered-question mutation RPCs require `auth.uid()`, an active unexpired room, and current room membership.
+- Selection, answer and reply roles are enforced by server-side session fields.
+- Numbered-question question text is not stored in Supabase; only session state and participant messages are stored.
+- Answer/reply text is constrained to 1–1000 characters and each session/question message kind is unique.
+
+### Remaining weaknesses
+- Anonymous guest abuse can still create many auth identities; migration 002 has creation throttles but no IP/CAPTCHA protection.
+- Supabase Realtime and polling are used, but high-volume abuse monitoring and alerting are not configured.
+- Chat and numbered-question answer/reply messages remain stored until scheduled cleanup.
+- The 400-question text contains sensitive adult content supplied by the owner; access and gameplay depend on the existing room-adult and respectful-play controls, but this is not age verification.

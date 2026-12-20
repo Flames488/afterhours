@@ -134,6 +134,9 @@ begin
   where id = p_room_id and status = 'playing' and expires_at > now()
   for update;
   if not found then raise exception 'Room is not active or has expired'; end if;
+  if not exists (
+    select 1 from public.game_players where room_id = p_room_id and user_id = v_uid
+  ) then raise exception 'You are not a member of this room'; end if;
   if v_room.host_user_id <> v_uid then raise exception 'Only the host can restart this session'; end if;
 
   update public.room_400_question_sessions
@@ -158,6 +161,13 @@ declare
   v_session public.room_400_question_sessions%rowtype;
 begin
   if v_uid is null then raise exception 'Sign in required'; end if;
+  if not exists (
+    select 1 from public.game_rooms
+    where id = p_room_id and status = 'playing' and expires_at > now()
+  ) then raise exception 'Room is not active or has expired'; end if;
+  if not exists (
+    select 1 from public.game_players where room_id = p_room_id and user_id = v_uid
+  ) then raise exception 'You are not a member of this room'; end if;
   if p_question_number is null or p_question_number not between 1 and 400 then
     raise exception 'Choose a question numbered 1–400';
   end if;
@@ -203,6 +213,13 @@ begin
   if char_length(btrim(coalesce(p_answer_text, ''))) not between 1 and 1000 then
     raise exception 'Answer must be 1–1000 characters';
   end if;
+  if not exists (
+    select 1 from public.game_rooms
+    where id = p_room_id and status = 'playing' and expires_at > now()
+  ) then raise exception 'Room is not active or has expired'; end if;
+  if not exists (
+    select 1 from public.game_players where room_id = p_room_id and user_id = v_uid
+  ) then raise exception 'You are not a member of this room'; end if;
 
   select * into v_session from public.room_400_question_sessions
   where room_id = p_room_id and is_active and expires_at > now()
@@ -241,6 +258,13 @@ begin
   if char_length(btrim(coalesce(p_reply_text, ''))) not between 1 and 1000 then
     raise exception 'Reply must be 1–1000 characters';
   end if;
+  if not exists (
+    select 1 from public.game_rooms
+    where id = p_room_id and status = 'playing' and expires_at > now()
+  ) then raise exception 'Room is not active or has expired'; end if;
+  if not exists (
+    select 1 from public.game_players where room_id = p_room_id and user_id = v_uid
+  ) then raise exception 'You are not a member of this room'; end if;
 
   select * into v_session from public.room_400_question_sessions
   where room_id = p_room_id and is_active and expires_at > now()

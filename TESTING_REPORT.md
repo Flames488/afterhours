@@ -24,6 +24,10 @@
 - A prior interrupted UI test may have left a test room active; its identity/state is unknown.
 - The approved 400-question collection was not imported because the supplied text contains duplicate numbering and duplicate/omitted source markers. The UI therefore displays a clear collection-not-loaded state rather than fabricated questions.
 - Local and online 400-question flows were implemented and unit-tested, but real phone handoffs and two-device answer/reply synchronization were not executed.
+- Live Supabase: anonymous auth worked; migration 005 tables were present. Two anonymous identities created/joined/started a real room, selected question 1, submitted an answer and reply, and read the expected state/messages. The test room was ended. This verifies live migration 005 and two-user 400-question RPC flow, not physical browsers or UI Realtime rendering.
+- Importer strict CLI audit: valid 400-line fixture imported exactly 400 entries/1–400; missing-number and duplicate fixtures were rejected and wrote no output.
+- Real Chrome PWA audit: manifest and `/sw.js` were available, Chrome registered and activated the worker, the cache contained the app shell, and offline navigation to `/` returned 200 from the service worker. The 400 Questions collection-not-loaded state was observed.
+- Real Chrome viewport audit: 320×568, 360×800, 375×812, 390×844, 430×932, 768×1024, 1024×768 and 1440×900 returned no horizontal overflow or clipped primary buttons on both the home/game-choice screen and 400 Questions screen. Observed home scroll widths matched viewport widths except 360×800 (345/360) and 375×812 (360/375), both with no overflow; 400 Questions matched each viewport width.
 
 ## Required manual Supabase actions
 

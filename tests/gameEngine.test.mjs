@@ -13,6 +13,7 @@ import {
   validateNumberedAnswer,
   validateNumberedQuestionBank,
 } from '../src/lib/questions400.js';
+import { parseApproved400QuestionText } from '../src/lib/questionBankImporter.js';
 
 test('player rotation wraps from the last player', () => {
   assert.equal(nextPlayerIndex(0, 10), 1);
@@ -101,4 +102,19 @@ test('local numbered questions rotate, retain used questions, and gate answer/re
   assert.equal(session.handoff, 'next');
   assert.throws(() => chooseLocalNumberedQuestion(session, 17, 0, 3), /already used/i);
   assert.equal(validateNumberedAnswer('  '), 'Write an answer before sending.');
+});
+
+test('approved 400-question importer requires contiguous numbering and unique text', () => {
+  const valid = Array.from({ length: 400 }, (_, index) => `${index + 1}. Approved question ${index + 1}`).join('\n');
+  const parsed = parseApproved400QuestionText(valid);
+  assert.equal(parsed.valid, true);
+  assert.equal(parsed.questions.length, 400);
+  assert.equal(parsed.questions[399].number, 400);
+  assert.equal(parsed.questions[399].text, 'Approved question 400');
+
+  const missing288 = valid.split('\n').filter(line => !line.startsWith('288.'));
+  assert.match(parseApproved400QuestionText(missing288.join('\n')).error, /missing or invalid entries/i);
+
+  const duplicate = valid.replace('400. Approved question 400', '399. Approved question 399');
+  assert.match(parseApproved400QuestionText(duplicate).error, /Question 399 appears more than once|Duplicate question text/i);
 });
