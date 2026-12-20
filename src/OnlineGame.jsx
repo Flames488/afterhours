@@ -195,7 +195,7 @@ export default function OnlineGame({ onBack }) {
       unsubscribe();
       window.clearInterval(poll);
     };
-  }, [roomId, screen]);
+  }, [roomId, screen, userId]);
 
   useEffect(() => {
     if (!roomId || screen !== '400') return;
@@ -226,7 +226,7 @@ export default function OnlineGame({ onBack }) {
     const unsubscribe = subscribe400Questions(roomId, load);
     const poll = window.setInterval(load, 5000);
     return () => { active = false; unsubscribe(); window.clearInterval(poll); };
-  }, [roomId, screen]);
+  }, [roomId, screen, userId]);
 
   const run = async (fn, success, action = '') => {
     setLoading(true); setError(''); setNotice('');

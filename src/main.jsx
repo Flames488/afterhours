@@ -74,6 +74,9 @@ function App(){
    localStorage.setItem('afterhours-pass-play',JSON.stringify({page:savedPage,mode,players,current,kind,category,prompt,used,custom,customOn,adultOn,muted,timerOn,seconds,history,localChatMessages,chatViewer,chatPartner,pendingChatRecipient,pendingChatSender,numberedSession,selectedNumberedQuestion}));
   }catch(error){console.error('Could not persist Pass & Play state:',error);setToast('This browser could not save the game for recovery.');}
  },[hydrated,page,mode,players,current,kind,category,prompt,used,custom,customOn,adultOn,muted,timerOn,seconds,history,localChatMessages,chatViewer,chatPartner,pendingChatRecipient,pendingChatSender,numberedSession,selectedNumberedQuestion]);
+ useEffect(()=>{
+  if(page==='numbered-400'&&numberedSession.phase==='selecting'&&!numberedSession.handoff)setCurrent(numberedSession.nextAskerIndex);
+ },[page,numberedSession.phase,numberedSession.handoff,numberedSession.nextAskerIndex]);
  const notify=(s)=>{setToast(s);setTimeout(()=>setToast(''),2200)};
  const playLocalNotification=()=>{if(muted)return;try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;const context=new Ctx();const oscillator=context.createOscillator();const gain=context.createGain();oscillator.frequency.value=660;gain.gain.setValueAtTime(.035,context.currentTime);gain.gain.exponentialRampToValueAtTime(.001,context.currentTime+.18);oscillator.connect(gain);gain.connect(context.destination);oscillator.start();oscillator.stop(context.currentTime+.18);}catch{}};
  const addPlayer=()=>{if(!draft.trim())return;if(players.length>=10){notify('Maximum 10 players');return;}setPlayers([...players,{name:draft.trim(),avatar:avatars[players.length%avatars.length]}]);setDraft('');};

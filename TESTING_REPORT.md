@@ -2,12 +2,12 @@
 
 ## Automated checks
 
-- `npm test` — passed, 14/14 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, 400-question bank validation, local 400-question turn/handoff filtering, and duplicate/missing numbering normalization.
+- `npm test` — passed, 15/15 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, 400-question bank validation, local 400-question turn/handoff filtering, recipient-only reply visibility, and duplicate/missing numbering normalization.
 - `npm run build` — passed; Vite emitted only the existing non-fatal 500 kB chunk advisory.
 - `npm audit --omit=dev --json` — 0 production vulnerabilities.
 - `npm run build` — passed. Vite emitted a non-fatal advisory because the minified main JavaScript chunk is 542.73 kB (500 kB advisory threshold); no warning was suppressed.
 - `git diff --check` — passed before the final report edits; rerun before commit.
-- Migrations 001–003 — confirmed unchanged in the working diff. Migration 004 is new.
+- No migration files changed in the latest UI fixes. Live API behavior confirms room chat and numbered-question RPCs are available, but this run did not inspect the Supabase migration ledger.
 
 ## Browser and live-backend checks
 
@@ -19,13 +19,13 @@
 
 ## Not verified
 
-- UI joining and lobby synchronization with two independent browser profiles/devices. A prior two-tab attempt shared the same browser profile and guest identity, so it was not a valid two-player UI check.
-- Online chat delivery, Realtime behavior, and room-isolation RLS after deployment: migration 004 has not been applied to the live Supabase project.
+- A complete rendered 400-question answer/reply exchange across two independent online browser profiles was not completed in this run.
+- Realtime chat delivery was not rerun in this turn. Live API checks did verify persistence, sender content, and cross-room isolation.
 - Exact applied state of migrations 002 and 003. The owner previously reported 002 was awaiting manual application; migration 003 may already have been manually applied. A SQL Editor run may not appear in the CLI migration ledger.
 - Physical-device rendering, PWA installation, and explicit service-worker update acceptance.
 - A prior interrupted UI test may have left a test room active; its identity/state is unknown.
-- The approved 400-question collection was not imported because the supplied text contains duplicate numbering and duplicate/omitted source markers. The UI therefore displays a clear collection-not-loaded state rather than fabricated questions.
-- Local and online 400-question flows were implemented and unit-tested, but real phone handoffs and two-device answer/reply synchronization were not executed.
+- The approved 400-question bank is present and validates as 400 unique, contiguous entries. Pass & Play question→answer→reply and local restart recovery were exercised in Chrome.
+- Online answer/reply persistence was verified against live Supabase, but rendered two-device recipient delivery remains unverified.
 - Live Supabase: anonymous auth worked; migration 005 tables were present. Two anonymous identities created/joined/started a real room, selected question 1, submitted an answer and reply, and read the expected state/messages. The test room was ended. This verifies live migration 005 and two-user 400-question RPC flow, not physical browsers or UI Realtime rendering.
 - Importer strict CLI audit: valid 400-line fixture imported exactly 400 entries/1–400; missing-number and duplicate fixtures were rejected and wrote no output.
 - Real Chrome PWA audit: manifest and `/sw.js` were available, Chrome registered and activated the worker, the cache contained the app shell, and offline navigation to `/` returned 200 from the service worker. The 400 Questions collection-not-loaded state was observed.
@@ -35,7 +35,6 @@
 - Answer UI implementation: production build and unit tests pass. Browser DOM inspection of the answer textarea at 320px/390px was attempted but did not complete; no visual pass is claimed.
 - Production connectivity: homepage returned HTTP 200 in 5.11 seconds, JavaScript asset in 1.57 seconds, manifest HTTP 200, and Supabase REST in 0.97 seconds. The historical timeout is not reproduced as a server-outage; Vercel cache/security headers and SPA rewrites are included in `vercel.json`.
 - Live leave audit: a real anonymous guest successfully called `leave_game_room`; the host was then able to end the test room.
-- Migration 006 skip RPC: not applied in the live project; live probe could not resolve it and it must not be reported as verified.
 - Migration 006 skip RPC: a live authenticated probe now resolves it and returns `P0001` “Room is not active or has expired” for a nonexistent room. Migration 006 is therefore deployed and required for Skip.
 - Live cross-system RPC audit: two anonymous players plus an outsider were tested. Chat persistence and sender content passed, chat cross-room isolation passed, 400 question/answer/reply persistence passed, and 400 cross-room isolation passed.
 - Independent Chrome profiles: real room create, join, lobby/start, bidirectional chat send/reply, and refresh recovery passed. 400 question 1 was sent to the guest and an answer box appeared in a separate browser pass. The guest-to-host answer UI assertion and full physical-device reconnect/notification matrix remain unverified.
@@ -44,6 +43,8 @@
 - Real two-player Supabase 400 audit: two anonymous identities created/joined/started a room, question 1 was selected for the guest, the guest answer and host reply were stored for question 1, and the test room was ended. This verifies RPC delivery and answer/reply persistence, not a complete rendered browser UI across two physical devices.
 - Pass & Play restart regression: in an isolated headless Chrome profile, staged a numbered question, exited, started a fresh local game, reopened the directory, and confirmed 400 questions were present with no stale selection. This verifies the UI reset behavior; it does not exercise online multiplayer.
 - 400 reply delivery regression: automated suite passed 15/15. In isolated Chrome, completed a Pass & Play round (select question, hand off to answerer, submit answer, hand off to asker, submit reply, hand off to next player); the answer and reply controls appeared for the right players and the recipient saw the exact reply alongside all 400 questions. Online reply recipient/session filtering is covered by a focused unit test. A rendered two-device answer/reply round was not completed in this run.
+- Latest audit run: 15/15 tests and production build passed (existing non-fatal bundle-size warning). Live cross-system script passed chat persistence/content/isolation, 400 answer/reply persistence/isolation, and Migration 006 availability. Two independent profiles reached a real online game; the full 400-question UI exchange was not completed. Pass & Play restored a deliberately mismatched active-player index and correctly showed the selector for the numbered-session asker.
+- Latest two-profile chat UI attempt: both players reached the real game, but the automation did not complete opening chat or sending a message. The temporary room was ended and the browser profiles were cleaned up. Do not treat this attempt as evidence of rendered chat delivery; the separate live RPC checks above passed persistence and cross-room isolation.
 
 ## Required manual Supabase actions
 

@@ -8,26 +8,24 @@ This audit covers the current source, Supabase migrations, local automated tests
 
 | Area | Finding / change | Evidence and status |
 |---|---|---|
-| Room entry | Fixed nested avatar/settings controls in the create/join form so they do not submit the form accidentally. Added room-code normalization/validation, explicit request states, disabled in-flight actions, and visible operation errors. | A real create/join RPC round trip with two anonymous users succeeded previously and the RPC test room was ended. The current UI create reached a real lobby. A separate-identity UI join and synchronized two-device lobby were not verified. |
+| Room entry | Fixed nested avatar/settings controls in the create/join form so they do not submit the form accidentally. Added room-code normalization/validation, explicit request states, disabled in-flight actions, and visible operation errors. | Two isolated browser profiles created/joined a real room, both marked ready, and entered the game. The test room was ended. |
 | Pass & Play | Added private local chat threads with recipient selection and a handoff gate; message bodies are hidden until the intended recipient accepts the phone. Exit and Restart are distinct confirmed actions; Exit clears the active local game and chat. | Browser testing covered local turns/prompts, skip, custom prompt, private chat/reply handoffs, restart, exit, and offline operation. No Supabase request was needed in the offline local flow. |
-| Online room chat | Added in-room chat UI, sender/timestamp presentation, message validation, pending/error feedback, RPC sending, Realtime updates and polling recovery. Migration 004 adds expiring messages, active-room membership RLS, authenticated sender validation, and a per-user send limit. | Source and build verified. Migration 004 has not been applied to Supabase, so live chat, RLS enforcement, and cross-device delivery are not verified. |
+| Online room chat | In-room chat uses authenticated RPC writes, room-scoped reads, Realtime updates and polling recovery. Migration 004 defines message expiry and membership policies. | Live checks in this run confirmed bidirectional persistence, correct sender content, and cross-room isolation. Earlier independent-browser checks covered send/reply and refresh recovery. Realtime delivery was not rerun in this turn. |
 | Responsive UI and images | Added narrow-screen, tablet, landscape, modal, chat, and image sizing rules while preserving the existing visual style. | Emulated widths 320, 375, 430, 768, 1024, and 1366 px showed no horizontal overflow in the tested screens. This is not a physical-device compatibility claim. |
-| Existing game and PWA | Existing Pass & Play, Supabase room flows, and PWA configuration remain in place. | Ten unit tests and the production build pass. Offline app-shell and local-play behavior were exercised in Chrome; installation and service-worker update acceptance were not separately verified. |
-| Numbered 1–400 session | Added validated local and online session state, numbering grid, no-repeat tracking, answer/reply handoffs, restart, reconnect polling and Realtime subscriptions. Migration 005 supplies server-authoritative 400-question session state and privacy RLS. | UI and state logic build successfully. The supplied text was not imported into `questions400.json` because duplicate/missing numbering makes it necessary to normalize an approved 400-line source; no fabricated questions were inserted. Live Supabase and two-device testing remain blocked until migration 005 is applied. |
+| Existing game and PWA | Existing Pass & Play, Supabase room flows, and PWA configuration remain in place. | Automated tests (15/15) and the production build pass. Offline app-shell and local-play behavior were exercised in Chrome; installation and service-worker update acceptance were not separately verified. |
+| Numbered 1–400 session | Local and online flows use validated session state, no-repeat tracking, answer/reply handoffs, restart, reconnect polling and Realtime subscriptions. Migrations 005–006 provide server-authoritative sessions and skip behavior. | The 400-entry bank is present and validated. Live Supabase RPC tests confirmed question, answer and reply persistence plus cross-room isolation. Pass & Play question→answer→reply was verified in Chrome. A complete rendered 400-question exchange across two online browsers remains unverified. |
 | Numbered 1–400 collection | Recovered and normalized the approved supplied collection into 400 contiguous, unique entries. Duplicate source numbering and missing markers were resolved by sequential renumbering without adding replacement questions. | Verified at source level: 400 entries, 400 unique texts, numbers 1–400. Browser visibility and custom-prompt interaction remain subject to final browser test completion. |
 
 ## Database and security
 
 - Migrations 001, 002, and 003 are unchanged in this working diff. Migration 004 is a new, separately numbered file; it does not edit existing game rows.
 - The owner previously reported migration 002 was awaiting manual application. Migration 003 may have been run manually. The exact live migration history cannot be inferred reliably from the repository and remains unverified.
-- Do not rerun migration 001. Verify the applied state of 002 and 003 before applying missing migrations, then apply 004 once the preceding migration state is confirmed.
+- Do not rerun migration 001. Verify the applied state of migrations 002–006 before making any change. Live message and numbered-question RPC checks confirm the relevant tables/functions are operational, but do not establish the exact migration ledger history.
 - Frontend configuration uses only the public Supabase URL and publishable/anon key; no service-role or secret key is included in the browser app.
 - Migration 004's policy limits reads to authenticated members of the same active room; message insertion is through an authenticated RPC that derives sender identity from `auth.uid()`. Direct table writes are revoked.
 - Expired chat rows become unreadable at expiry but remain stored until `cleanup_expired_room_chat_messages()` is scheduled.
-- Migration 005 is new and unapplied. It adds room-scoped numbered-session state and answer/reply messages with authenticated RPC writes and participant/member RLS. 001–004 remain unchanged.
-- Migration 005 is hardened to require an active, unexpired room and current room membership for all numbered-question mutations. It remains untested until it is applied, but the live project now returned the new tables and a real two-user RPC flow passed after 005 was present.
-- Migration 006 adds only the authenticated skip RPC for numbered-question turns. It is not applied in the live project and must be deployed separately after Migration 005.
-- Migration 006 is live in the connected project. A live authenticated RPC probe resolved `skip_room_400_question`; the nonexistent-room response was `P0001` “Room is not active or has expired,” confirming the RPC exists and is callable by authenticated users.
+- Migration 005 provides room-scoped question sessions/messages and membership-validated RPCs. The live RPC audit passed answer/reply persistence and cross-room isolation.
+- Migration 006 adds the authenticated skip RPC. A live probe resolved `skip_room_400_question`; its expected “Room is not active or has expired” response for an intentionally nonexistent room confirmed the function is deployed.
 
 ## Messaging and 400-directory confirmed bugs
 
@@ -37,14 +35,16 @@ This audit covers the current source, Supabase migrations, local automated tests
 - **Double question send:** the 400 send path now has an in-flight guard and selection remains staged until the RPC succeeds. A failed send leaves the exact question and recipient retryable.
 - **Staged selection reopening:** reopening 400 Questions no longer clears an unsent staged question or recipient. A successful send clears it immediately before fetching state, and Cancel/Restart clear it explicitly.
 - **Duplicate answer/reply submissions:** online 400 answer and reply paths now have separate in-flight guards, and server state/RLS prevents unauthorized or duplicate phase transitions.
+- **Local 400 restart player mismatch:** restarting the numbered session reset `nextAskerIndex` but left the app's active player unchanged. The local view now syncs the active player to the numbered session while selecting; Chrome recovery verification confirmed that the correct player sees the question picker.
+- **Notification auth race:** chat/400 polling effects could keep a stale `userId` captured before anonymous authentication completed, misclassifying the sender's own later messages as incoming. The effects now restart when the authenticated user ID resolves.
 
 ## Remaining risks / owner actions
 
-1. Confirm migration 002 and 003 execution in the Supabase project; run only missing migrations. Apply migration 004 once the existing schema state is confirmed.
+1. Confirm migration history for 002–006 in Supabase; do not blindly rerun migrations. The current live RPC checks confirm chat and 400-question operations are available.
 2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` and review RLS, function privileges, and Realtime publication results.
-3. Use two independent browser profiles/devices to verify join, synchronized lobby/game state, Realtime chat, replies, and isolation from a different room. Two tabs sharing one profile are not independent guest identities.
+3. For final acceptance, use two independent devices to verify a full rendered 400-question answer/reply round and Realtime chat after reconnect. The live API checks passed, but the complete online 400 UI path was not completed in this turn.
 4. Configure scheduled cleanup for expired questions and chat messages. Add CAPTCHA/Turnstile and abuse monitoring before public launch; current database throttles do not cover failed attempts or IP-based abuse.
-5. The previous interrupted two-tab UI check may have left a test room active; its identity/state could not be recovered in this audit. Check Supabase for that temporary room and let it expire or end it through its host.
+5. The latest UI-created room was explicitly ended; the live API harness attempted cleanup of its disposable rooms. Confirm no audit rooms remain if desired.
 
 ## Security review
 
