@@ -29,6 +29,9 @@
 - Real Chrome PWA audit: manifest and `/sw.js` were available, Chrome registered and activated the worker, the cache contained the app shell, and offline navigation to `/` returned 200 from the service worker. The 400 Questions collection-not-loaded state was observed.
 - Real Chrome viewport audit: 320×568, 360×800, 375×812, 390×844, 430×932, 768×1024, 1024×768 and 1440×900 returned no horizontal overflow or clipped primary buttons on both the home/game-choice screen and 400 Questions screen. Observed home scroll widths matched viewport widths except 360×800 (345/360) and 375×812 (360/375), both with no overflow; 400 Questions matched each viewport width.
 - 400-question JSON bank verification: 400 questions loaded, 400 unique texts, numbers 1–400 contiguous.
+- Live custom-prompt audit: a real anonymous host added a custom truth prompt; an immediate duplicate submission was rejected by the Supabase RPC.
+- Live leave audit: a real anonymous guest successfully called `leave_game_room`; the host was then able to end the test room.
+- Migration 006 skip RPC: not applied in the live project; live probe could not resolve it and it must not be reported as verified.
 
 ## Required manual Supabase actions
 

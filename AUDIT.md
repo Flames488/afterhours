@@ -26,6 +26,7 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Expired chat rows become unreadable at expiry but remain stored until `cleanup_expired_room_chat_messages()` is scheduled.
 - Migration 005 is new and unapplied. It adds room-scoped numbered-session state and answer/reply messages with authenticated RPC writes and participant/member RLS. 001–004 remain unchanged.
 - Migration 005 is hardened to require an active, unexpired room and current room membership for all numbered-question mutations. It remains untested until it is applied, but the live project now returned the new tables and a real two-user RPC flow passed after 005 was present.
+- Migration 006 adds only the authenticated skip RPC for numbered-question turns. It is not applied in the live project and must be deployed separately after Migration 005.
 
 ## Remaining risks / owner actions
 
