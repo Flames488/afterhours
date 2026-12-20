@@ -27,6 +27,14 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Migration 005 is new and unapplied. It adds room-scoped numbered-session state and answer/reply messages with authenticated RPC writes and participant/member RLS. 001–004 remain unchanged.
 - Migration 005 is hardened to require an active, unexpired room and current room membership for all numbered-question mutations. It remains untested until it is applied, but the live project now returned the new tables and a real two-user RPC flow passed after 005 was present.
 - Migration 006 adds only the authenticated skip RPC for numbered-question turns. It is not applied in the live project and must be deployed separately after Migration 005.
+- Migration 006 is live in the connected project. A live authenticated RPC probe resolved `skip_room_400_question`; the nonexistent-room response was `P0001` “Room is not active or has expired,” confirming the RPC exists and is callable by authenticated users.
+
+## Messaging and 400-directory confirmed bugs
+
+- **Room create/join ambiguity:** `handleRoomEntrySubmit` inferred the action from `event.nativeEvent.submitter.value`. Create and Join are now separate button actions with explicit `makeRoom()`/`enterRoom()` handlers, eliminating submitter ambiguity.
+- **Online refresh recovery:** refreshing the browser previously returned to the app home even though `afterhours-online-room` still held the room ID. Initial App hydration now detects that key and mounts the online room screen.
+- **Duplicate chat notifications:** chat and 400 notifications were not deduplicated by event ID and could repeat after polling/Realtime reloads. Incoming messages now use per-room and per-400-message ID sets, while initial history is seeded without a sound.
+- **Double question send:** the 400 send path now has an in-flight guard and selection remains staged until the RPC succeeds. A failed send leaves the exact question and recipient retryable.
 
 ## Remaining risks / owner actions
 

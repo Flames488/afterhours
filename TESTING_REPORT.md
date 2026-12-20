@@ -3,6 +3,8 @@
 ## Automated checks
 
 - `npm test` — passed, 14/14 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, 400-question bank validation, local 400-question turn/handoff filtering, and duplicate/missing numbering normalization.
+- `npm run build` — passed; Vite emitted only the existing non-fatal 500 kB chunk advisory.
+- `npm audit --omit=dev --json` — 0 production vulnerabilities.
 - `npm run build` — passed. Vite emitted a non-fatal advisory because the minified main JavaScript chunk is 542.73 kB (500 kB advisory threshold); no warning was suppressed.
 - `git diff --check` — passed before the final report edits; rerun before commit.
 - Migrations 001–003 — confirmed unchanged in the working diff. Migration 004 is new.
@@ -34,6 +36,9 @@
 - Production connectivity: homepage returned HTTP 200 in 5.11 seconds, JavaScript asset in 1.57 seconds, manifest HTTP 200, and Supabase REST in 0.97 seconds. The historical timeout is not reproduced as a server-outage; Vercel cache/security headers and SPA rewrites are included in `vercel.json`.
 - Live leave audit: a real anonymous guest successfully called `leave_game_room`; the host was then able to end the test room.
 - Migration 006 skip RPC: not applied in the live project; live probe could not resolve it and it must not be reported as verified.
+- Migration 006 skip RPC: a live authenticated probe now resolves it and returns `P0001` “Room is not active or has expired” for a nonexistent room. Migration 006 is therefore deployed and required for Skip.
+- Live cross-system RPC audit: two anonymous players plus an outsider were tested. Chat persistence and sender content passed, chat cross-room isolation passed, 400 question/answer/reply persistence passed, and 400 cross-room isolation passed.
+- Independent Chrome profiles: real room create, join, lobby/start, bidirectional chat send/reply, and refresh recovery passed. 400 question 1 was sent to the guest and an answer box appeared in a separate browser pass. The guest-to-host answer UI assertion and full physical-device reconnect/notification matrix remain unverified.
 - Real Chrome directory/selection audit: rebuilt 390×844 Pass & Play flow opened 400 Questions repeatedly, loaded the numbered directory, searched/staged question 1, sent it and reached the private handoff with no horizontal overflow. This is a real rendered-browser pass.
 - Real two-player Supabase 400 audit: two anonymous identities created/joined/started a room, question 1 was selected for the guest, the guest answer and host reply were stored for question 1, and the test room was ended. This verifies RPC delivery and answer/reply persistence, not a complete rendered browser UI across two physical devices.
 

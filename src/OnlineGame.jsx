@@ -60,8 +60,12 @@ export default function OnlineGame({ onBack }) {
   const [questionSearch,setQuestionSearch] = useState('');
   const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
-  const previousRoomMessageCount = useRef(0);
-  const previousQuestionMessageCount = useRef(0);
+  const seenRoomMessageIds = useRef(new Set());
+  const seenQuestionMessageIds = useRef(new Set());
+  const sendChatInFlight = useRef(false);
+  const sendQuestionInFlight = useRef(false);
+  const chatNotificationsInitialized = useRef(false);
+  const questionNotificationsInitialized = useRef(false);
 
 
   const me = players.find(p => p.user_id === userId);
@@ -157,13 +161,16 @@ export default function OnlineGame({ onBack }) {
       try {
         const result = await fetchRoomChatMessages(roomId);
         if (active) {
-          const incoming = result.filter(message => message.sender_user_id !== userId);
-          if (incoming.length > previousRoomMessageCount.current) {
-            previousRoomMessageCount.current = incoming.length;
+          const incoming = result.filter(message =>
+            message.sender_user_id !== userId && !seenRoomMessageIds.current.has(message.id)
+          );
+          if (!chatNotificationsInitialized.current) {
+            result.forEach(message => seenRoomMessageIds.current.add(message.id));
+            chatNotificationsInitialized.current = true;
+          } else if (incoming.length > 0) {
+            incoming.forEach(message => seenRoomMessageIds.current.add(message.id));
             setNotice('New room message');
             playNotificationSound();
-          } else if (incoming.length < previousRoomMessageCount.current) {
-            previousRoomMessageCount.current = incoming.length;
           }
           setRoomMessages(result);
           if (navigator.onLine && chatConnection === 'offline') setChatConnection('reconnecting');
@@ -195,13 +202,16 @@ export default function OnlineGame({ onBack }) {
       try {
         const result = await fetch400QuestionState(roomId);
         if (active) {
-          const incoming = result.messages.filter(message => message.sender_user_id !== userId);
-          if (incoming.length > previousQuestionMessageCount.current) {
-            previousQuestionMessageCount.current = incoming.length;
+          const incoming = result.messages.filter(message =>
+            message.sender_user_id !== userId && !seenQuestionMessageIds.current.has(message.id)
+          );
+          if (!questionNotificationsInitialized.current) {
+            result.messages.forEach(message => seenQuestionMessageIds.current.add(message.id));
+            questionNotificationsInitialized.current = true;
+          } else if (incoming.length > 0) {
+            incoming.forEach(message => seenQuestionMessageIds.current.add(message.id));
             setNotice('New 400 Questions answer or reply');
             playNotificationSound();
-          } else if (incoming.length < previousQuestionMessageCount.current) {
-            previousQuestionMessageCount.current = incoming.length;
           }
           setQuestionSession(result.session);
           setQuestionMessages(result.messages);
@@ -303,6 +313,7 @@ export default function OnlineGame({ onBack }) {
   const open400Questions = async event => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
+    questionNotificationsInitialized.current = false;
     setSelectedQuestionNumber(null);
     setQuestionSearch('');
     try {
@@ -350,14 +361,20 @@ export default function OnlineGame({ onBack }) {
       setError('Choose the player who will answer.');
       return;
     }
-    await run(async () => {
-      await select400Question(roomId, selectedQuestionNumber, questionAnswerer);
-      const result = await fetch400QuestionState(roomId);
-      setQuestionSession(result.session);
-      setQuestionMessages(result.messages);
-      setSelectedQuestionNumber(null);
-      try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
-    }, `Question ${selectedQuestionNumber} sent.`);
+    if (sendQuestionInFlight.current) return;
+    sendQuestionInFlight.current = true;
+    try {
+      await run(async () => {
+        await select400Question(roomId, selectedQuestionNumber, questionAnswerer);
+        const result = await fetch400QuestionState(roomId);
+        setQuestionSession(result.session);
+        setQuestionMessages(result.messages);
+        setSelectedQuestionNumber(null);
+        try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
+      }, `Question ${selectedQuestionNumber} sent.`);
+    } finally {
+      sendQuestionInFlight.current = false;
+    }
   };
   const submitNumberedAnswer = async event => {
     event.preventDefault();
@@ -395,6 +412,7 @@ export default function OnlineGame({ onBack }) {
   };
 
   const openChat = () => {
+    chatNotificationsInitialized.current = false;
     setError('');
     setNotice('');
     setChatDraft('');
@@ -405,16 +423,20 @@ export default function OnlineGame({ onBack }) {
     event.preventDefault();
     const validationError = validateChatMessage(chatDraft);
     if (validationError) { setError(validationError); return; }
+    if (sendChatInFlight.current) return;
+    sendChatInFlight.current = true;
+    try {
     const sent = await run(() => sendRoomChatMessage(roomId, chatDraft.trim()), 'Message sent.');
     if (sent) {
       setChatDraft('');
       loadRoomMessages().catch(error => setError(`Message sent, but the chat history could not refresh: ${friendlyError(error)}`));
     }
+    } finally {
+      sendChatInFlight.current = false;
+    }
   };
   const handleRoomEntrySubmit = event => {
     event.preventDefault();
-    if (event.nativeEvent.submitter?.value === 'join') enterRoom();
-    else makeRoom();
   };
   const backToRoom = () => setScreen(room?.status === 'waiting' ? 'lobby' : 'game');
   const leave = () => {
@@ -455,8 +477,8 @@ export default function OnlineGame({ onBack }) {
       <label className="field-label">CHOOSE AN AVATAR</label><div className="avatar-options online-avatars">{avatars.map(a=><button type="button" key={a} className={avatar===a?'selected':''} onClick={()=>setAvatar(a)} aria-label={`Choose ${a} avatar`}>{a}</button>)}</div>
       <div className="setting-row"><div><b>Allow 18+ category</b><small>Room-level setting; each player must also opt in</small></div><button type="button" className={'switch '+(allowAdult?'on':'')} onClick={()=>setAllowAdult(!allowAdult)} aria-label="Toggle adult category" aria-pressed={allowAdult}><i/></button></div>
       <div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button type="button" className={'switch '+(allowCustom?'on':'')} onClick={()=>setAllowCustom(!allowCustom)} aria-label="Toggle custom prompts" aria-pressed={allowCustom}><i/></button></div>
-      <button className="primary-btn full" type="submit" name="room-action" value="create" disabled={loading}>{loadingAction==='create'?<><LoaderCircle className="spin" size={17}/> Creating room…</>:<><Plus size={17}/> Create private room</>}</button>
-      <div className="join-box"><label htmlFor="online-room-code">HAVE A ROOM CODE?</label><input id="online-room-code" value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[\s-]/g,'').slice(0,8))} placeholder="8-CHARACTER CODE" maxLength={8} autoComplete="off" aria-describedby="room-code-help"/><small className="room-code-help" id="room-code-help">{code&&codeError?codeError:'Codes use 8 characters; 0, 1, I and O are not used.'}</small><button className="secondary-btn full" type="submit" name="room-action" value="join" disabled={loading}>{loadingAction==='join'?<><LoaderCircle className="spin" size={17}/> Joining room…</>:<>Join room <ArrowRight size={16}/></>}</button></div>
+      <button className="primary-btn full" type="button" onClick={makeRoom} disabled={loading}>{loadingAction==='create'?<><LoaderCircle className="spin" size={17}/> Creating room…</>:<><Plus size={17}/> Create private room</>}</button>
+      <div className="join-box"><label htmlFor="online-room-code">HAVE A ROOM CODE?</label><input id="online-room-code" value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[\s-]/g,'').slice(0,8))} placeholder="8-CHARACTER CODE" maxLength={8} autoComplete="off" aria-describedby="room-code-help"/><small className="room-code-help" id="room-code-help">{code&&codeError?codeError:'Codes use 8 characters; 0, 1, I and O are not used.'}</small><button className="secondary-btn full" type="button" onClick={enterRoom} disabled={loading}>{loadingAction==='join'?<><LoaderCircle className="spin" size={17}/> Joining room…</>:<>Join room <ArrowRight size={16}/></>}</button></div>
       </form>
     </>}
     {roomId&&!room&&<div className="room-pending" role="status">

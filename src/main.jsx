@@ -42,6 +42,11 @@ function App(){
  const [truthAnswerSent,setTruthAnswerSent]=useState(false);
  useEffect(()=>{
   try{
+   const savedOnline=JSON.parse(localStorage.getItem('afterhours-online-room')||'null');
+   if(savedOnline?.roomId){
+    setMode('online');
+    setPage('online');
+   }
    const saved=JSON.parse(localStorage.getItem('afterhours-pass-play')||'null');
    if(saved && Array.isArray(saved.players) && saved.players.length>=2){
     setPlayers(saved.players); setMode(saved.mode||'local'); setCurrent(Number.isInteger(saved.current)?saved.current:0);
