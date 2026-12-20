@@ -14,6 +14,40 @@
 .online-live .tiny-note{display:flex;align-items:center;gap:7px}
 .online-live .spin{animation:online-spin 1s linear infinite}
 @keyframes online-spin{to{transform:rotate(360deg)}}
+.game-feature-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-12px 0 24px}
+.game-feature-actions .secondary-btn{min-height:46px}
+.numbered-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+.numbered-heading h2{margin:8px 0 0}
+.numbered-heading .text-btn{min-height:44px;white-space:nowrap}
+.qa-empty-state,.qa-complete-state,.qa-turn-state{padding:20px;border:1px solid #ffffff12;border-radius:16px;background:#ffffff07;text-align:center}
+.qa-empty-state{display:grid;justify-items:center;gap:8px}
+.qa-empty-state h3,.qa-complete-state h3{margin:4px 0;font-size:18px}
+.qa-empty-state p,.qa-complete-state p,.qa-turn-state p{margin:6px 0;color:#aaa1b8;font-size:14px}
+.qa-empty-state small{color:#81788e}
+.numbered-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px;max-height:52vh;overflow-y:auto;padding:4px}
+.numbered-question-btn{min-width:0;min-height:82px;padding:8px 6px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff07;text-align:left;overflow:hidden}
+.numbered-question-btn span{display:block;color:#c4a7ff;font-size:14px;font-weight:800}
+.numbered-question-btn small{display:-webkit-box;margin-top:5px;color:#b1a6bf;font-size:11px;line-height:1.35;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.numbered-question-btn.used{opacity:.45}
+.numbered-question-btn:not(.used):active{transform:scale(.98)}
+.numbered-answer-form{display:grid;gap:10px}
+.numbered-answer-form label,.field-label{color:#c8b9dc;font-size:13px;font-weight:800;letter-spacing:.08em}
+.numbered-answer-form textarea,.online-live select,.numbered-session select{width:100%;min-height:110px;padding:12px;border:1px solid #ffffff20;border-radius:12px;background:#0e0b16;color:#fff;font-size:16px}
+.numbered-session select,.online-live select{min-height:48px}
+.numbered-question,.numbered-message,.qa-turn-state{padding:16px;border:1px solid #b68bff35;border-radius:14px;background:#a78bfa10;text-align:left}
+.numbered-question span,.numbered-message span,.qa-turn-state span{color:#bda3f2;font-size:12px;font-weight:800;letter-spacing:.08em}
+.numbered-question h3{margin:10px 0 0;font-size:18px;line-height:1.45}
+.numbered-message p{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.numbered-handoff{padding:10px}
+@media(max-width:760px){
+ .numbered-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:55vh}
+ .numbered-heading{align-items:flex-end}
+}
+@media(max-width:420px){
+ .game-feature-actions{grid-template-columns:1fr}
+ .numbered-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .numbered-question-btn{min-height:78px}
+}
 .online-live .challenge-card h2{line-height:1.35}
 .online-live .adult-toggle{margin:20px 0 12px}
 .online-live .host-room-settings{margin:18px 0;padding:14px;border:1px solid #ffffff14;border-radius:14px;background:#120f1d}

@@ -13,7 +13,7 @@ This audit covers the current source, Supabase migrations, local automated tests
 | Online room chat | Added in-room chat UI, sender/timestamp presentation, message validation, pending/error feedback, RPC sending, Realtime updates and polling recovery. Migration 004 adds expiring messages, active-room membership RLS, authenticated sender validation, and a per-user send limit. | Source and build verified. Migration 004 has not been applied to Supabase, so live chat, RLS enforcement, and cross-device delivery are not verified. |
 | Responsive UI and images | Added narrow-screen, tablet, landscape, modal, chat, and image sizing rules while preserving the existing visual style. | Emulated widths 320, 375, 430, 768, 1024, and 1366 px showed no horizontal overflow in the tested screens. This is not a physical-device compatibility claim. |
 | Existing game and PWA | Existing Pass & Play, Supabase room flows, and PWA configuration remain in place. | Ten unit tests and the production build pass. Offline app-shell and local-play behavior were exercised in Chrome; installation and service-worker update acceptance were not separately verified. |
-| Numbered 1–400 session | No separate numbered-question session was implemented. The supplied text contains duplicate numbering and an incomplete ending, so it is not a validated 400-question source. | Blocked until a complete, approved question file is supplied. No replacement question content was invented. |
+| Numbered 1–400 session | Added validated local and online session state, numbering grid, no-repeat tracking, answer/reply handoffs, restart, reconnect polling and Realtime subscriptions. Migration 005 supplies server-authoritative 400-question session state and privacy RLS. | UI and state logic build successfully. The supplied text was not imported into `questions400.json` because duplicate/missing numbering makes it necessary to normalize an approved 400-line source; no fabricated questions were inserted. Live Supabase and two-device testing remain blocked until migration 005 is applied. |
 
 ## Database and security
 
@@ -23,6 +23,7 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Frontend configuration uses only the public Supabase URL and publishable/anon key; no service-role or secret key is included in the browser app.
 - Migration 004's policy limits reads to authenticated members of the same active room; message insertion is through an authenticated RPC that derives sender identity from `auth.uid()`. Direct table writes are revoked.
 - Expired chat rows become unreadable at expiry but remain stored until `cleanup_expired_room_chat_messages()` is scheduled.
+- Migration 005 is new and unapplied. It adds room-scoped numbered-session state and answer/reply messages with authenticated RPC writes and participant/member RLS. 001–004 remain unchanged.
 
 ## Remaining risks / owner actions
 

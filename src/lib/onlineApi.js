@@ -82,6 +82,35 @@ export async function fetchRoomChatMessages(roomId) {
   if (error) throw error;
   return data || [];
 }
+export async function getOrCreate400QuestionSession(roomId) {
+  return rpc('get_or_create_room_400_question_session', { p_room_id: roomId });
+}
+export async function restart400QuestionSession(roomId) {
+  return rpc('restart_room_400_question_session', { p_room_id: roomId });
+}
+export async function select400Question(roomId, questionNumber, answererUserId) {
+  return rpc('select_room_400_question', {
+    p_room_id: roomId,
+    p_question_number: questionNumber,
+    p_answerer_user_id: answererUserId,
+  });
+}
+export async function submit400Answer(roomId, answerText) {
+  return rpc('submit_room_400_answer', { p_room_id: roomId, p_answer_text: answerText });
+}
+export async function submit400Reply(roomId, replyText) {
+  return rpc('submit_room_400_reply', { p_room_id: roomId, p_reply_text: replyText });
+}
+export async function fetch400QuestionState(roomId) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const [{ data: sessions, error: sessionError }, { data: messages, error: messageError }] = await Promise.all([
+    supabase.from('room_400_question_sessions').select('*').eq('room_id', roomId).eq('is_active', true).limit(1),
+    supabase.from('room_400_question_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true }),
+  ]);
+  if (sessionError) throw sessionError;
+  if (messageError) throw messageError;
+  return { session: sessions?.[0] || null, messages: messages || [] };
+}
 export function subscribeRoom(roomId, onChange) {
   const channel = supabase.channel(`game-room-${roomId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_rooms', filter: `id=eq.${roomId}` }, onChange)
@@ -102,5 +131,13 @@ export function subscribeRoomChat(roomId, onChange, onStatus = () => {}) {
   const channel = supabase.channel(`room-chat-${roomId}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
     .subscribe(status => onStatus(status));
+  return () => supabase.removeChannel(channel);
+}
+export function subscribe400Questions(roomId, onChange) {
+  if (!supabase) return () => {};
+  const channel = supabase.channel(`room-400-${roomId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_400_question_sessions', filter: `room_id=eq.${roomId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_400_question_messages', filter: `room_id=eq.${roomId}` }, onChange)
+    .subscribe();
   return () => supabase.removeChannel(channel);
 }

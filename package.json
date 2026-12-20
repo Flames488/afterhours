@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "import:400": "node scripts/import-400-questions.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, updateRoomSettings, leaveRoom } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
+import questionBankSource from './data/questions400.json';
+import { validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
@@ -47,6 +49,11 @@ export default function OnlineGame({ onBack }) {
   const [chatDraft,setChatDraft] = useState('');
   const [chatConnection,setChatConnection] = useState('connecting');
   const [roomLoading,setRoomLoading] = useState(false);
+  const [questionSession,setQuestionSession] = useState(null);
+  const [questionMessages,setQuestionMessages] = useState([]);
+  const [questionAnswer,setQuestionAnswer] = useState('');
+  const [questionReply,setQuestionReply] = useState('');
+  const [questionAnswerer,setQuestionAnswerer] = useState('');
 
 
   const me = players.find(p => p.user_id === userId);
@@ -148,6 +155,26 @@ export default function OnlineGame({ onBack }) {
     };
   }, [roomId, screen]);
 
+  useEffect(() => {
+    if (!roomId || screen !== '400') return;
+    let active = true;
+    const load = async () => {
+      try {
+        const result = await fetch400QuestionState(roomId);
+        if (active) {
+          setQuestionSession(result.session);
+          setQuestionMessages(result.messages);
+        }
+      } catch (loadError) {
+        if (active) setError(friendlyError(loadError));
+      }
+    };
+    load();
+    const unsubscribe = subscribe400Questions(roomId, load);
+    const poll = window.setInterval(load, 5000);
+    return () => { active = false; unsubscribe(); window.clearInterval(poll); };
+  }, [roomId, screen]);
+
   const run = async (fn, success, action = '') => {
     setLoading(true); setError(''); setNotice('');
     setLoadingAction(action);
@@ -226,6 +253,69 @@ export default function OnlineGame({ onBack }) {
     if(validationError){setError(validationError);return;}
     const result = await run(async()=>{await addRoomPrompt(roomId,{type:customType,category:customCategory,prompt:customText.trim()});await refresh();},'Custom prompt added to this room.');
     if(result !== undefined){setCustomText('');setCustomOpen(false);}
+  };
+
+  const numberedBank = validateNumberedQuestionBank(questionBankSource);
+
+  const open400Questions = async () => {
+    setError('');
+    setNotice('');
+    setScreen('400');
+    if (!numberedBank.valid) {
+      setError(numberedBank.error);
+      return;
+    }
+    await run(async () => {
+      await getOrCreate400QuestionSession(roomId);
+      const result = await fetch400QuestionState(roomId);
+      setQuestionSession(result.session);
+      setQuestionMessages(result.messages);
+    }, '400 Questions session ready.');
+  };
+  const restart400 = async () => run(async () => {
+    await restart400QuestionSession(roomId);
+    setQuestionAnswer('');
+    setQuestionReply('');
+    setQuestionAnswerer('');
+    const result = await fetch400QuestionState(roomId);
+    setQuestionSession(result.session);
+    setQuestionMessages(result.messages);
+  }, '400 Questions session restarted.');
+  const selectNumberedQuestion = async (questionNumber) => {
+    if (!questionAnswerer) {
+      setError('Choose the player who will answer.');
+      return;
+    }
+    await run(async () => {
+      await select400Question(roomId, questionNumber, questionAnswerer);
+      const result = await fetch400QuestionState(roomId);
+      setQuestionSession(result.session);
+      setQuestionMessages(result.messages);
+    }, `Question ${questionNumber} selected.`);
+  };
+  const submitNumberedAnswer = async event => {
+    event.preventDefault();
+    const answerError = validateNumberedAnswer(questionAnswer);
+    if (answerError) { setError(answerError); return; }
+    await run(async () => {
+      await submit400Answer(roomId, questionAnswer.trim());
+      setQuestionAnswer('');
+      const result = await fetch400QuestionState(roomId);
+      setQuestionSession(result.session);
+      setQuestionMessages(result.messages);
+    }, 'Answer sent to the original asker.');
+  };
+  const submitNumberedReply = async event => {
+    event.preventDefault();
+    const replyError = validateNumberedAnswer(questionReply);
+    if (replyError) { setError(replyError); return; }
+    await run(async () => {
+      await submit400Reply(roomId, questionReply.trim());
+      setQuestionReply('');
+      const result = await fetch400QuestionState(roomId);
+      setQuestionSession(result.session);
+      setQuestionMessages(result.messages);
+    }, 'Reply sent. The next turn is ready.');
   };
 
   const openChat = () => {
@@ -307,6 +397,7 @@ export default function OnlineGame({ onBack }) {
       {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
+      <button className="secondary-btn full" onClick={open400Questions}>400 Questions <ArrowRight size={16}/></button>
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
@@ -314,6 +405,7 @@ export default function OnlineGame({ onBack }) {
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
+      <button className="secondary-btn full" onClick={open400Questions}>400 Questions <ArrowRight size={16}/></button>
       {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2><div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
@@ -326,6 +418,50 @@ export default function OnlineGame({ onBack }) {
       <button className="back-link" onClick={()=>setScreen('game')}><ArrowLeft size={15}/> Back</button>
       <h2>{screen==='truth-categories'?'Get honest.':'Bring the energy.'}</h2><p className="muted">Choose a category to reveal one unused prompt.</p>
       <div className="category-list">{(screen==='truth-categories'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map((c,i)=><button className="category-row" key={c} onClick={()=>getPrompt(screen==='truth-categories'?'truth':'dare',c)}><span className="category-number">{String(i+1).padStart(2,'0')}</span><span><b>{c}</b><small>{screen==='truth-categories'?'Truth questions':'Dare challenges'}</small></span><ArrowRight size={17}/></button>)}</div>
+    </>}
+    {screen==='400' && <>
+      <button className="back-link" onClick={()=>setScreen(room?.status==='waiting'?'lobby':'game')}><ArrowLeft size={15}/> Back to room</button>
+      <div className="numbered-heading"><div><div className="step-label">400 QUESTIONS</div><h2>Ask. Answer. Reply.</h2></div>{host&&numberedBank.valid&&<button className="text-btn" type="button" onClick={restart400} disabled={loading}><RefreshCw size={15}/> Restart</button>}</div>
+      {!numberedBank.valid ? (
+        <div className="qa-empty-state" role="status">
+          <ShieldCheck size={22}/>
+          <h3>Collection not loaded</h3>
+          <p>{numberedBank.error}</p>
+          <small>No replacement or fabricated questions are used.</small>
+        </div>
+      ) : questionSession?.state==='completed' ? (
+        <div className="qa-complete-state"><PartyPopper size={28}/><h3>All 400 questions used</h3><p>This session is complete.</p>{host&&<button className="primary-btn" onClick={restart400}>Restart 400 Questions</button>}</div>
+      ) : questionSession?.state==='answering' ? (
+        questionSession.answerer_user_id===userId ? (
+          <form className="numbered-answer-form" onSubmit={submitNumberedAnswer}>
+            <div className="numbered-question"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3></div>
+            <label htmlFor="numbered-answer">Your answer</label><textarea id="numbered-answer" value={questionAnswer} maxLength={1000} onChange={event=>setQuestionAnswer(event.target.value)} placeholder="Answer honestly…"/>
+            <div className="chat-compose-footer"><small>{questionAnswer.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!questionAnswer.trim()}>Send answer <Send size={16}/></button></div>
+          </form>
+        ) : (
+          <div className="qa-turn-state"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3><p>Waiting for {players.find(p=>p.user_id===questionSession.answerer_user_id)?.display_name||'the selected player'} to answer.</p></div>
+        )
+      ) : questionSession?.state==='replying' ? (
+        questionSession.asker_user_id===userId ? (
+          <div>
+            <div className="numbered-message"><span>Answer received</span><p>{questionMessages.filter(m=>m.question_number===questionSession.current_question_number&&m.message_kind==='answer').at(-1)?.message_text||'Loading answer…'}</p></div>
+            <form className="numbered-answer-form" onSubmit={submitNumberedReply}><label htmlFor="numbered-reply">Reply</label><textarea id="numbered-reply" value={questionReply} maxLength={1000} onChange={event=>setQuestionReply(event.target.value)} placeholder="Respond…"/><div className="chat-compose-footer"><small>{questionReply.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!questionReply.trim()}>Send reply <Send size={16}/></button></div></form>
+          </div>
+        ) : (
+          <div className="qa-turn-state"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3><p>Waiting for the original asker to read the answer and reply.</p></div>
+        )
+      ) : (
+        <>
+          <p className="muted">{questionSession?.next_user_id===userId?'It is your turn to choose a question and a player.':'Waiting for the current asker to choose.'}</p>
+          {questionSession?.next_user_id===userId&&<>
+            <label className="field-label" htmlFor="question-answerer">PLAYER TO ANSWER</label>
+            <select id="question-answerer" value={questionAnswerer} onChange={event=>setQuestionAnswerer(event.target.value)}>
+              <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+            </select>
+            <div className="numbered-grid">{numberedBank.questions.map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>selectNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
+          </>}
+        </>
+      )}
     </>}
     {screen==='chat' && room && <>
       <button className="back-link" onClick={backToRoom}><ArrowLeft size={15}/> Back to room</button>

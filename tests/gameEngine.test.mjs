@@ -4,6 +4,15 @@ import { nextPlayerIndex, pickUnusedPrompt, validateCustomPrompt } from '../src/
 import { getLocalConversation, validateChatMessage } from '../src/lib/localChat.js';
 import { validateRoomAnswer, validateRoomQuestion } from '../src/lib/roomQuestions.js';
 import { normalizeRoomCode, validateRoomCode } from '../src/lib/roomInput.js';
+import {
+  acceptLocalNumberedHandoff,
+  chooseLocalNumberedQuestion,
+  createLocalNumberedSession,
+  submitLocalNumberedAnswer,
+  submitLocalNumberedReply,
+  validateNumberedAnswer,
+  validateNumberedQuestionBank,
+} from '../src/lib/questions400.js';
 
 test('player rotation wraps from the last player', () => {
   assert.equal(nextPlayerIndex(0, 10), 1);
@@ -66,4 +75,30 @@ test('local chat threads include only messages exchanged by the selected players
     { from: 1, to: 0, text: 'Reply', createdAt: '2026-12-19T10:02:00.000Z' },
   ];
   assert.deepEqual(getLocalConversation(messages, 0, 1).map(message => message.text), ['Question', 'Reply']);
+});
+
+test('400 Questions bank rejects missing, misnumbered, duplicate, and incomplete content', () => {
+  const fixture = Array.from({ length: 400 }, (_, index) => ({ number: index + 1, text: `Fixture ${index + 1}` }));
+  assert.match(validateNumberedQuestionBank({ version: 1, questions: [] }).error, /not been added/i);
+  assert.equal(validateNumberedQuestionBank({ version: 1, questions: fixture }).valid, true);
+  assert.match(validateNumberedQuestionBank({ version: 1, questions: fixture.slice(0, 399) }).error, /exactly 400/);
+  assert.match(validateNumberedQuestionBank({ version: 1, questions: fixture.map((item, index) => index === 1 ? { ...item, number: 1 } : item) }).error, /Question 2/);
+  assert.match(validateNumberedQuestionBank({ version: 1, questions: fixture.map((item, index) => index === 5 ? { ...item, text: '  ' } : item) }).error, /Question 6/);
+});
+
+test('local numbered questions rotate, retain used questions, and gate answer/reply handoffs', () => {
+  let session = createLocalNumberedSession(3);
+  session = chooseLocalNumberedQuestion(session, 17, 1, 3);
+  assert.deepEqual(session.usedQuestionNumbers, [17]);
+  assert.equal(session.handoff, 'answerer');
+  session = acceptLocalNumberedHandoff(session);
+  session = submitLocalNumberedAnswer(session, 'An answer');
+  assert.equal(session.handoff, 'asker');
+  session = acceptLocalNumberedHandoff(session);
+  session = submitLocalNumberedReply(session, 'A reply');
+  assert.equal(session.nextAskerIndex, 1);
+  assert.equal(session.history[0].questionNumber, 17);
+  assert.equal(session.handoff, 'next');
+  assert.throws(() => chooseLocalNumberedQuestion(session, 17, 0, 3), /already used/i);
+  assert.equal(validateNumberedAnswer('  '), 'Write an answer before sending.');
 });
