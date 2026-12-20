@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-- `npm test` — passed, 12/12 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, 400-question bank validation, and local 400-question turn/handoff filtering.
+- `npm test` — passed, 14/14 tests. Coverage includes turn wrapping, prompt no-repeat/fallback, empty prompt pools, custom prompts, question/answer validation, room-code validation, 400-question bank validation, local 400-question turn/handoff filtering, and duplicate/missing numbering normalization.
 - `npm run build` — passed. Vite emitted a non-fatal advisory because the minified main JavaScript chunk is 542.73 kB (500 kB advisory threshold); no warning was suppressed.
 - `git diff --check` — passed before the final report edits; rerun before commit.
 - Migrations 001–003 — confirmed unchanged in the working diff. Migration 004 is new.
@@ -34,6 +34,8 @@
 - Production connectivity: homepage returned HTTP 200 in 5.11 seconds, JavaScript asset in 1.57 seconds, manifest HTTP 200, and Supabase REST in 0.97 seconds. The historical timeout is not reproduced as a server-outage; Vercel cache/security headers and SPA rewrites are included in `vercel.json`.
 - Live leave audit: a real anonymous guest successfully called `leave_game_room`; the host was then able to end the test room.
 - Migration 006 skip RPC: not applied in the live project; live probe could not resolve it and it must not be reported as verified.
+- Real Chrome directory/selection audit: rebuilt 390×844 Pass & Play flow opened 400 Questions repeatedly, loaded the numbered directory, searched/staged question 1, sent it and reached the private handoff with no horizontal overflow. This is a real rendered-browser pass.
+- Real two-player Supabase 400 audit: two anonymous identities created/joined/started a room, question 1 was selected for the guest, the guest answer and host reply were stored for question 1, and the test room was ended. This verifies RPC delivery and answer/reply persistence, not a complete rendered browser UI across two physical devices.
 
 ## Required manual Supabase actions
 

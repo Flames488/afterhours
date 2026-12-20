@@ -58,6 +58,7 @@ export default function OnlineGame({ onBack }) {
   const [promptAnswerSent,setPromptAnswerSent] = useState(false);
   const [leaveConfirm,setLeaveConfirm] = useState(false);
   const [questionSearch,setQuestionSearch] = useState('');
+  const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
   const previousRoomMessageCount = useRef(0);
   const previousQuestionMessageCount = useRef(0);
@@ -299,7 +300,18 @@ export default function OnlineGame({ onBack }) {
 
   const numberedBank = validateNumberedQuestionBank(questionBankSource);
 
-  const open400Questions = async () => {
+  const open400Questions = async event => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    setSelectedQuestionNumber(null);
+    setQuestionSearch('');
+    try {
+      const saved = JSON.parse(localStorage.getItem('afterhours-numbered-selection') || 'null');
+      if (saved?.roomId === roomId && Number.isInteger(saved.questionNumber)) {
+        setSelectedQuestionNumber(saved.questionNumber);
+        if (typeof saved.answererUserId === 'string') setQuestionAnswerer(saved.answererUserId);
+      }
+    } catch {}
     setError('');
     setNotice('');
     setScreen('400');
@@ -323,17 +335,29 @@ export default function OnlineGame({ onBack }) {
     setQuestionSession(result.session);
     setQuestionMessages(result.messages);
   }, '400 Questions session restarted.');
-  const selectNumberedQuestion = async (questionNumber) => {
+  const stageNumberedQuestion = questionNumber => {
+    setSelectedQuestionNumber(questionNumber);
+    try {
+      localStorage.setItem('afterhours-numbered-selection', JSON.stringify({ roomId, questionNumber, answererUserId: questionAnswerer || '' }));
+    } catch {}
+  };
+  const sendSelectedNumberedQuestion = async () => {
+    if (!selectedQuestionNumber) {
+      setError('Select a question first.');
+      return;
+    }
     if (!questionAnswerer) {
       setError('Choose the player who will answer.');
       return;
     }
     await run(async () => {
-      await select400Question(roomId, questionNumber, questionAnswerer);
+      await select400Question(roomId, selectedQuestionNumber, questionAnswerer);
       const result = await fetch400QuestionState(roomId);
       setQuestionSession(result.session);
       setQuestionMessages(result.messages);
-    }, `Question ${questionNumber} selected.`);
+      setSelectedQuestionNumber(null);
+      try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
+    }, `Question ${selectedQuestionNumber} sent.`);
   };
   const submitNumberedAnswer = async event => {
     event.preventDefault();
@@ -449,7 +473,7 @@ export default function OnlineGame({ onBack }) {
       {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
-      <button className="secondary-btn full" onClick={open400Questions}>400 Questions <ArrowRight size={16}/></button>
+      <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
@@ -457,7 +481,7 @@ export default function OnlineGame({ onBack }) {
       {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat</button>
-      <button className="secondary-btn full" onClick={open400Questions}>400 Questions <ArrowRight size={16}/></button>
+      <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
       {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
         <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
@@ -507,10 +531,11 @@ export default function OnlineGame({ onBack }) {
           <p className="muted">{questionSession?.next_user_id===userId?'It is your turn to choose a question and a player.':'Waiting for the current asker to choose.'}</p>
           {questionSession?.next_user_id===userId&&<>
             <label className="field-label" htmlFor="question-answerer">PLAYER TO ANSWER</label>
-            <select id="question-answerer" value={questionAnswerer} onChange={event=>setQuestionAnswerer(event.target.value)}>
+            <select id="question-answerer" value={questionAnswerer} onChange={event=>{setQuestionAnswerer(event.target.value);try{const saved=JSON.parse(localStorage.getItem("afterhours-numbered-selection")||"null");if(saved?.roomId===roomId&&selectedQuestionNumber)localStorage.setItem("afterhours-numbered-selection",JSON.stringify({...saved,answererUserId:event.target.value}))}catch{}}}>
               <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
-            <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>selectNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
+            {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!questionAnswerer}>Send question</button></div></div>}
+            <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>stageNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
           </>}
         </>
       )}

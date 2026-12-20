@@ -60,3 +60,8 @@ This audit covers the current source, Supabase migrations, local automated tests
 - Online room prompt cards include an answer box for the current player, while authoritative answer delivery remains implemented for the dedicated 400-question session.
 - The 400-question directory includes number/text search and scrollable number navigation.
 - Vercel receives `/sw.js`, asset cache and SPA rewrite configuration in `vercel.json`. Live homepage and API probes returned successful HTTP responses; no production server process is required for this static Vite app.
+
+## 400-directory root-cause findings
+
+- **Button inconsistency:** the previous 400 button logic changed screen state without an explicit event guard or selected-directory state. It could be retriggered or appear to cancel during rerenders. The button now calls `preventDefault`/`stopPropagation`, resets only directory-owned state, and leaves the page only on a deliberate back or exit action.
+- **Selection/send bug:** question cards previously invoked the send/selection transition directly, so recipient choice and question identity were coupled to rapid click timing. The directory now stages an exact question ID/text, requires recipient choice, shows a Send/Cancel confirmation, persists an unsent online/local selection, disables duplicate sends while loading, and clears it only after a successful RPC or explicit cancellation.
