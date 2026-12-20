@@ -39,6 +39,12 @@
 .numbered-question h3{margin:10px 0 0;font-size:18px;line-height:1.45}
 .numbered-message p{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .numbered-handoff{padding:10px}
+.answer-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.answer-actions button{min-height:44px}
+.modal select{width:100%;min-height:48px;margin:10px 0;padding:10px 12px;border:1px solid #ffffff20;border-radius:12px;background:#0e0b16;color:#fff;font-size:16px}
+.online-heading-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.leave-game-btn{min-height:44px;color:#f3b3d5}
+.online-heading-actions{display:flex;align-items:center;gap:6px}
 @media(max-width:760px){
  .numbered-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:55vh}
  .numbered-heading{align-items:flex-end}
@@ -47,6 +53,7 @@
  .game-feature-actions{grid-template-columns:1fr}
  .numbered-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .numbered-question-btn{min-height:78px}
+ .answer-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
 }
 .online-live .challenge-card h2{line-height:1.35}
 .online-live .adult-toggle{margin:20px 0 12px}

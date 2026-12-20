@@ -25,6 +25,7 @@ You do **not** need to create tables manually. The migration file creates them a
 8. Confirm those tables are included in the `supabase_realtime` publication (Database → Publications). The migrations attempt to add them automatically.
 9. Schedule `public.cleanup_expired_room_questions()` and `public.cleanup_expired_room_chat_messages()` (for example, daily with Supabase Cron) so expired private messages are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
 10. For Migration 005, confirm `room_400_question_sessions` and `room_400_question_messages` exist, RLS is enabled, direct table writes remain revoked, and the five numbered-question RPCs are granted only to `authenticated`. Schedule `cleanup_expired_room_400_question_sessions()` for expired session cleanup.
+11. Apply Migration 006 only after Migration 005. It grants `skip_room_400_question` to `authenticated` and does not alter existing 400-question rows.
 
 ## C. Set local environment variables
 1. Copy `.env.example` to `.env` in the project root.

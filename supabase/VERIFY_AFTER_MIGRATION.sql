@@ -23,7 +23,7 @@ where routine_schema = 'public'
     'cleanup_expired_room_chat_messages','get_or_create_room_400_question_session',
     'restart_room_400_question_session','select_room_400_question',
     'submit_room_400_answer','submit_room_400_reply',
-    'cleanup_expired_room_400_question_sessions'
+    'cleanup_expired_room_400_question_sessions','skip_room_400_question'
   )
 order by routine_name;
 
@@ -43,7 +43,7 @@ where n.nspname = 'public'
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
     'cleanup_expired_room_questions','send_room_chat_message',
-    'cleanup_expired_room_chat_messages','get_or_create_room_400_question_session','restart_room_400_question_session','select_room_400_question','submit_room_400_answer','submit_room_400_reply','cleanup_expired_room_400_question_sessions'
+    'cleanup_expired_room_chat_messages','get_or_create_room_400_question_session','restart_room_400_question_session','select_room_400_question','submit_room_400_answer','submit_room_400_reply','cleanup_expired_room_400_question_sessions','skip_room_400_question'
   )
 order by p.proname, arguments;
 
@@ -79,7 +79,7 @@ where routine_schema = 'public'
     'send_room_chat_message','cleanup_expired_room_chat_messages',
     'get_or_create_room_400_question_session','restart_room_400_question_session',
     'select_room_400_question','submit_room_400_answer','submit_room_400_reply',
-    'cleanup_expired_room_400_question_sessions'
+    'cleanup_expired_room_400_question_sessions','skip_room_400_question'
   )
 order by routine_name, grantee;
 

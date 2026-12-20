@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { parseApproved400QuestionText } from '../src/lib/questionBankImporter.js';
+import { normalizeApproved400QuestionText, parseApproved400QuestionText } from '../src/lib/questionBankImporter.js';
 
 const inputPath = process.argv[2];
 const outputPath = process.argv[3] || 'src/data/questions400.json';
@@ -10,7 +10,8 @@ if (!inputPath) {
 }
 
 const source = await readFile(inputPath, 'utf8');
-const parsed = parseApproved400QuestionText(source);
+let parsed = parseApproved400QuestionText(source);
+if (!parsed.valid) parsed = normalizeApproved400QuestionText(source);
 if (!parsed.valid) {
   console.error(`${parsed.error} No output was written.`);
   process.exit(1);

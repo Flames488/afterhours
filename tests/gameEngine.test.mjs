@@ -13,7 +13,7 @@ import {
   validateNumberedAnswer,
   validateNumberedQuestionBank,
 } from '../src/lib/questions400.js';
-import { parseApproved400QuestionText } from '../src/lib/questionBankImporter.js';
+import { normalizeApproved400QuestionText, parseApproved400QuestionText } from '../src/lib/questionBankImporter.js';
 
 test('player rotation wraps from the last player', () => {
   assert.equal(nextPlayerIndex(0, 10), 1);
@@ -117,4 +117,17 @@ test('approved 400-question importer requires contiguous numbering and unique te
 
   const duplicate = valid.replace('400. Approved question 400', '399. Approved question 399');
   assert.match(parseApproved400QuestionText(duplicate).error, /Question 399 appears more than once|Duplicate question text/i);
+});
+
+test('supplied duplicate/missing-number collections normalize to exactly 400 unique questions', () => {
+  const normalizedSource = [
+    ...Array.from({ length: 287 }, (_, index) => `${index + 1}. Unique ${index + 1}`),
+    '289. Unique 289',
+    ...Array.from({ length: 112 }, (_, index) => `${290 + index}. Extra ${290 + index}`),
+  ].join('\n');
+  const normalized = normalizeApproved400QuestionText(normalizedSource);
+  assert.equal(normalized.valid, true);
+  assert.equal(normalized.questions.length, 400);
+  assert.equal(normalized.questions[399].number, 400);
+  assert.equal(new Set(normalized.questions.map(question => question.text)).size, 400);
 });

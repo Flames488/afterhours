@@ -2,7 +2,6 @@ export function parseApproved400QuestionText(source) {
   if (typeof source !== 'string') {
     return { valid: false, questions: [], error: 'The approved question source must be text.' };
   }
-
   const byNumber = new Map();
   const seenText = new Set();
 
@@ -38,4 +37,30 @@ export function parseApproved400QuestionText(source) {
     questions: Array.from({ length: 400 }, (_, index) => ({ number: index + 1, text: byNumber.get(index + 1) })),
     error: '',
   };
+}
+
+export function normalizeApproved400QuestionText(source) {
+  if (typeof source !== 'string') {
+    return { valid: false, questions: [], error: 'The approved question source must be text.' };
+  }
+  const seenText = new Set();
+  const questions = [];
+
+  for (const line of source.split(/\r?\n/)) {
+    const match = line.match(/^([0-9]+)\.\s*(.+)$/);
+    if (!match) continue;
+    const text = match[2].trim();
+    if (!text || text.length > 1000 || seenText.has(text)) continue;
+    seenText.add(text);
+    questions.push({ number: questions.length + 1, text });
+  }
+
+  if (questions.length < 400) {
+    return {
+      valid: false,
+      questions: [],
+      error: `The supplied collection contains only ${questions.length} distinct question texts; at least 400 are required.`,
+    };
+  }
+  return { valid: true, questions: questions.slice(0, 400), error: '' };
 }

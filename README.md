@@ -84,4 +84,5 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 - `SUPABASE_SETUP_CHECKLIST.md` — step-by-step dashboard and deployment checklist
 - `.env.example` — required frontend environment variables
 \n+## 400 Questions collection\n+The implementation does not contain fabricated questions. Add an approved plain-text file with one numbered question per line, then run:\n+\n+```bash\n+npm run import:400 -- C:\\path\\to\\approved-400-questions.txt\n+```\n+\n+The importer requires 400 distinct lines, writes `src/data/questions400.json`, and rejects incomplete or duplicate collections instead of inventing content. Migration 005 is a separate database addition for server-authoritative online session progress and answer/reply delivery; it must not be applied until migrations 001–004 are confirmed.
+Migration 006 adds the authenticated `skip_room_400_question` RPC for Done/Skip answer turns. Apply only after Migration 005 is confirmed.
 \r\n

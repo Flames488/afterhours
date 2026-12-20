@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, fetch400QuestionState } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
@@ -54,12 +54,33 @@ export default function OnlineGame({ onBack }) {
   const [questionAnswer,setQuestionAnswer] = useState('');
   const [questionReply,setQuestionReply] = useState('');
   const [questionAnswerer,setQuestionAnswerer] = useState('');
+  const [leaveConfirm,setLeaveConfirm] = useState(false);
+  const [notificationMuted,setNotificationMuted] = useState(false);
+  const previousRoomMessageCount = useRef(0);
+  const previousQuestionMessageCount = useRef(0);
 
 
   const me = players.find(p => p.user_id === userId);
   const host = room?.host_user_id === userId;
   const currentPlayer = players.find(p => p.id === room?.current_player_id);
   const myTurn = currentPlayer?.user_id === userId;
+  const playNotificationSound = () => {
+    if (notificationMuted) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = 660;
+      gain.gain.setValueAtTime(0.035, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.18);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.18);
+    } catch {}
+  };
 
   const refresh = useCallback(async () => {
     if (!roomId || !supabase) return;
@@ -132,6 +153,14 @@ export default function OnlineGame({ onBack }) {
       try {
         const result = await fetchRoomChatMessages(roomId);
         if (active) {
+          const incoming = result.filter(message => message.sender_user_id !== userId);
+          if (incoming.length > previousRoomMessageCount.current) {
+            previousRoomMessageCount.current = incoming.length;
+            setNotice('New room message');
+            playNotificationSound();
+          } else if (incoming.length < previousRoomMessageCount.current) {
+            previousRoomMessageCount.current = incoming.length;
+          }
           setRoomMessages(result);
           if (navigator.onLine && chatConnection === 'offline') setChatConnection('reconnecting');
         }
@@ -162,6 +191,14 @@ export default function OnlineGame({ onBack }) {
       try {
         const result = await fetch400QuestionState(roomId);
         if (active) {
+          const incoming = result.messages.filter(message => message.sender_user_id !== userId);
+          if (incoming.length > previousQuestionMessageCount.current) {
+            previousQuestionMessageCount.current = incoming.length;
+            setNotice('New 400 Questions answer or reply');
+            playNotificationSound();
+          } else if (incoming.length < previousQuestionMessageCount.current) {
+            previousQuestionMessageCount.current = incoming.length;
+          }
           setQuestionSession(result.session);
           setQuestionMessages(result.messages);
         }
@@ -317,6 +354,16 @@ export default function OnlineGame({ onBack }) {
       setQuestionMessages(result.messages);
     }, 'Reply sent. The next turn is ready.');
   };
+  const skipNumberedQuestion = async () => {
+    await run(async () => {
+      await skip400Question(roomId);
+      setQuestionAnswer('');
+      setQuestionReply('');
+      const result = await fetch400QuestionState(roomId);
+      setQuestionSession(result.session);
+      setQuestionMessages(result.messages);
+    }, 'Question skipped. The next player is ready.');
+  };
 
   const openChat = () => {
     setError('');
@@ -368,8 +415,8 @@ export default function OnlineGame({ onBack }) {
         : 'Connecting…';
 
   return <section className="panel narrow online-live">
-    <button className="back-link" onClick={roomId?leave:onBack}><ArrowLeft size={16}/> {roomId?'Leave room':'Back'}</button>
-    <div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>
+    <button className="back-link" onClick={roomId?()=>setLeaveConfirm(true):onBack}><ArrowLeft size={16}/> {roomId?'Back':'Back'}</button>
+    <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}>Leave game</button></div>}</div>
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
     {notice&&<div className="inline-note" role="status"><Check size={15}/>{notice}</div>}
     {screen==='entry' && <>
@@ -436,7 +483,7 @@ export default function OnlineGame({ onBack }) {
           <form className="numbered-answer-form" onSubmit={submitNumberedAnswer}>
             <div className="numbered-question"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3></div>
             <label htmlFor="numbered-answer">Your answer</label><textarea id="numbered-answer" value={questionAnswer} maxLength={1000} onChange={event=>setQuestionAnswer(event.target.value)} placeholder="Answer honestly…"/>
-            <div className="chat-compose-footer"><small>{questionAnswer.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!questionAnswer.trim()}>Send answer <Send size={16}/></button></div>
+            <div className="chat-compose-footer"><small>{questionAnswer.length}/1000</small><div className="answer-actions"><button className="secondary-btn" type="button" onClick={skipNumberedQuestion} disabled={loading}>Skip</button><button className="primary-btn" type="submit" disabled={loading||!questionAnswer.trim()}>Done <Check size={16}/></button></div></div>
           </form>
         ) : (
           <div className="qa-turn-state"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3><p>Waiting for {players.find(p=>p.user_id===questionSession.answerer_user_id)?.display_name||'the selected player'} to answer.</p></div>
@@ -445,7 +492,7 @@ export default function OnlineGame({ onBack }) {
         questionSession.asker_user_id===userId ? (
           <div>
             <div className="numbered-message"><span>Answer received</span><p>{questionMessages.filter(m=>m.question_number===questionSession.current_question_number&&m.message_kind==='answer').at(-1)?.message_text||'Loading answer…'}</p></div>
-            <form className="numbered-answer-form" onSubmit={submitNumberedReply}><label htmlFor="numbered-reply">Reply</label><textarea id="numbered-reply" value={questionReply} maxLength={1000} onChange={event=>setQuestionReply(event.target.value)} placeholder="Respond…"/><div className="chat-compose-footer"><small>{questionReply.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!questionReply.trim()}>Send reply <Send size={16}/></button></div></form>
+            <form className="numbered-answer-form" onSubmit={submitNumberedReply}><label htmlFor="numbered-reply">Reply</label><textarea id="numbered-reply" value={questionReply} maxLength={1000} onChange={event=>setQuestionReply(event.target.value)} placeholder="Respond…"/><div className="chat-compose-footer"><small>{questionReply.length}/1000</small><div className="answer-actions"><button className="secondary-btn" type="button" onClick={skipNumberedQuestion} disabled={loading}>Skip</button><button className="primary-btn" type="submit" disabled={loading||!questionReply.trim()}>Done <Check size={16}/></button></div></div></form>
           </div>
         ) : (
           <div className="qa-turn-state"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3><p>Waiting for the original asker to read the answer and reply.</p></div>
@@ -490,5 +537,6 @@ export default function OnlineGame({ onBack }) {
     </>}
     {loading&&<p className="tiny-note"><LoaderCircle className="spin" size={14}/> Working…</p>}
     {customOpen&&<div className="modal-backdrop" onClick={()=>setCustomOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setCustomOpen(false)}><X/></button><div className="step-label">ROOM CUSTOM PROMPT</div><h2>Add a prompt</h2><p className="muted">Keep it respectful. Anyone can skip any prompt.</p><div className="segmented"><button className={customType==='truth'?'active':''} onClick={()=>{setCustomType('truth');setCustomCategory(truthCategories[0]);}}>Truth</button><button className={customType==='dare'?'active':''} onClick={()=>{setCustomType('dare');setCustomCategory(dareCategories[0]);}}>Dare</button></div><select value={customCategory} onChange={e=>setCustomCategory(e.target.value)}>{(customType==='truth'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map(c=><option key={c}>{c}</option>)}</select><textarea value={customText} onChange={e=>setCustomText(e.target.value)} maxLength={180} placeholder="Write a prompt…"/><div className="modal-bottom"><small>{customText.length}/180</small><button className="primary-btn" disabled={loading||customText.trim().length<5} onClick={addCustom}>Add prompt <Plus size={16}/></button></div></div></div>}
+    {leaveConfirm&&<div className="modal-backdrop" onClick={()=>setLeaveConfirm(false)}><section className="modal confirm-modal" role="dialog" aria-modal="true" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={()=>setLeaveConfirm(false)} aria-label="Close"><X/></button><div className="step-label">LEAVE ROOM</div><h2>Leave this game?</h2><p className="muted">Your player status will be updated and the room may continue for the remaining players.</p><div className="modal-bottom confirm-actions"><button className="secondary-btn" type="button" onClick={()=>setLeaveConfirm(false)}>Stay</button><button className="primary-btn" type="button" onClick={()=>{setLeaveConfirm(false);leave();}}>Leave game</button></div></section></div>}
   </section>;
 }

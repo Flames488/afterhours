@@ -101,6 +101,9 @@ export async function submit400Answer(roomId, answerText) {
 export async function submit400Reply(roomId, replyText) {
   return rpc('submit_room_400_reply', { p_room_id: roomId, p_reply_text: replyText });
 }
+export async function skip400Question(roomId) {
+  return rpc('skip_room_400_question', { p_room_id: roomId });
+}
 export async function fetch400QuestionState(roomId) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const [{ data: sessions, error: sessionError }, { data: messages, error: messageError }] = await Promise.all([
