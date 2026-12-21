@@ -25,12 +25,12 @@ function friendlyError(error) {
   return message || 'The request failed. Please try again.';
 }
 
-export default function OnlineGame({ onBack }) {
+export default function OnlineGame({ onBack, settingsRequested = false, onSettingsClose = () => {} }) {
   const [screen,setScreen] = useState('entry');
   const [name,setName] = useState('');
   const [avatar,setAvatar] = useState('🦊');
   const [code,setCode] = useState('');
-  const [allowAdult,setAllowAdult] = useState(false);
+  const [allowAdult,setAllowAdult] = useState(true);
   const [allowCustom,setAllowCustom] = useState(true);
   const [roomId,setRoomId] = useState(null);
   const [roomCode,setRoomCode] = useState('');
@@ -59,6 +59,7 @@ export default function OnlineGame({ onBack }) {
   const [promptAnswerDraft,setPromptAnswerDraft] = useState('');
   const [promptAnswerSent,setPromptAnswerSent] = useState(false);
   const [leaveConfirm,setLeaveConfirm] = useState(false);
+  const [settingsOpen,setSettingsOpen] = useState(false);
   const [questionSearch,setQuestionSearch] = useState('');
   const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
@@ -70,6 +71,14 @@ export default function OnlineGame({ onBack }) {
   const chatNotificationsInitialized = useRef(false);
   const lastQuestionNotificationKey = useRef('');
 
+  useEffect(() => {
+    if (settingsRequested) setSettingsOpen(true);
+  }, [settingsRequested]);
+
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    onSettingsClose();
+  };
 
   const me = players.find(p => p.user_id === userId);
   const host = room?.host_user_id === userId;
@@ -535,12 +544,12 @@ export default function OnlineGame({ onBack }) {
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
     {notice&&<div className="inline-note" role="status"><Check size={15}/>{notice}</div>}
     {screen==='entry' && <>
-      <h2>Play together,<br/><span>from anywhere.</span></h2><p className="muted">No account or password needed. A temporary guest identity is created on this device.</p>
+      <h2>Online rooms</h2><p className="muted">Create a private room or join with a code. No account is needed.</p>
       <form className="room-entry-form" onSubmit={handleRoomEntrySubmit}>
       <label className="field-label" htmlFor="online-player-name">YOUR DISPLAY NAME</label><input id="online-player-name" value={name} maxLength={18} onChange={e=>setName(e.target.value)} placeholder="Enter your name" autoComplete="nickname" required/>
       <label className="field-label">CHOOSE AN AVATAR</label><div className="avatar-options online-avatars">{avatars.map(a=><button type="button" key={a} className={avatar===a?'selected':''} onClick={()=>setAvatar(a)} aria-label={`Choose ${a} avatar`}>{a}</button>)}</div>
-      <div className="setting-row"><div><b>Allow 18+ category</b><small>Room-level setting; each player must also opt in</small></div><button type="button" className={'switch '+(allowAdult?'on':'')} onClick={()=>setAllowAdult(!allowAdult)} aria-label="Toggle adult category" aria-pressed={allowAdult}><i/></button></div>
-      <div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button type="button" className={'switch '+(allowCustom?'on':'')} onClick={()=>setAllowCustom(!allowCustom)} aria-label="Toggle custom prompts" aria-pressed={allowCustom}><i/></button></div>
+      <div className="setting-row"><div><b>18+ prompts</b><small>Each player must opt in separately</small></div><button type="button" className={'switch '+(allowAdult?'on':'')} onClick={()=>setAllowAdult(!allowAdult)} aria-label="Toggle 18+ prompts" aria-pressed={allowAdult}><i/></button></div>
+      <div className="setting-row"><div><b>Custom prompts</b><small>Allow players to add prompts</small></div><button type="button" className={'switch '+(allowCustom?'on':'')} onClick={()=>setAllowCustom(!allowCustom)} aria-label="Toggle custom prompts" aria-pressed={allowCustom}><i/></button></div>
       <button className="primary-btn full" type="button" onClick={makeRoom} disabled={loading}>{loadingAction==='create'?<><LoaderCircle className="spin" size={17}/> Creating room…</>:<><Plus size={17}/> Create private room</>}</button>
       <div className="join-box"><label htmlFor="online-room-code">HAVE A ROOM CODE?</label><input id="online-room-code" value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[\s-]/g,'').slice(0,8))} placeholder="8-CHARACTER CODE" maxLength={8} autoComplete="off" aria-describedby="room-code-help"/><small className="room-code-help" id="room-code-help">{code&&codeError?codeError:'Codes use 8 characters; 0, 1, I and O are not used.'}</small><button className="secondary-btn full" type="button" onClick={enterRoom} disabled={loading}>{loadingAction==='join'?<><LoaderCircle className="spin" size={17}/> Joining room…</>:<>Join room <ArrowRight size={16}/></>}</button></div>
       </form>
@@ -549,14 +558,13 @@ export default function OnlineGame({ onBack }) {
       {roomLoading?<p><LoaderCircle className="spin" size={17}/> Connecting to your room…</p>:<><p>Your room exists, but the lobby could not load.</p><button className="secondary-btn" type="button" disabled={loading} onClick={()=>run(refresh,'Room connection restored.')}>Retry connection</button></>}
     </div>}
     {screen==='lobby' && room && <>
-      <h2>Waiting for<br/><span>your crew.</span></h2>
+      <h2>Room lobby</h2>
       <div className="room-code-box"><small>SHARE THIS ROOM CODE</small><strong>{room.code}</strong><button onClick={copy}><Copy size={16}/> Copy code</button></div>
       <div className="lobby-players">{playerOrder.map((p,i)=><div className="player-row" key={p.id}><span className="avatar">{p.avatar}</span><div className="player-info"><b>{p.display_name} {p.user_id===userId?'(You)':''}</b><small>{p.is_host?'Host':'Player '+(i+1)}</small></div><span className="ready-tag"><Check size={13}/>{p.is_ready?'Ready':'Not ready'}</span>{host&&!p.is_host&&<button className="remove-btn" aria-label={`Remove ${p.display_name}`} onClick={()=>run(async()=>{await removePlayer(roomId,p.id);await refresh();},`${p.display_name} removed.`)}><X size={15}/></button>}</div>)}</div>
       <p className="muted tiny-note"><Users size={14}/> {players.length}/10 players · {players.length<2?'Need at least 2 players to start.':'Everyone must be ready.'}</p>
-      {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow 18+ category</b><small>Every player must opt in separately</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow custom prompts</b><small>Players can add prompts to this room</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></div>}
       <button className="primary-btn full" disabled={loading||me?.is_ready} onClick={doReady}>{me?.is_ready?'You are ready':'I am ready'} <Check size={16}/></button>
       {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}>{loadingAction==='start'?<><LoaderCircle className="spin" size={16}/> Starting…</>:<><RefreshCw size={16}/> Start game</>}</button>}
-      {host&&<button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
+      {host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
@@ -564,21 +572,22 @@ export default function OnlineGame({ onBack }) {
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
       <div className="game-top"><div className="turn-chip">ROUND IN PROGRESS <span>· TURN {room.turn_number}</span></div><span className="ready-tag">{players.length} PLAYERS</span></div>
-      {host&&<div className="host-room-settings"><div className="step-label">HOST SETTINGS</div><div className="setting-row"><div><b>Allow custom prompts</b><small>Turn off to stop new custom prompts</small></div><button className={'switch '+(room.allow_custom?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Allow 18+ category</b><small>All players still need to opt in</small></div><button className={'switch '+(room.allow_adult?'on':'')} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><button className="text-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button></div>}
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
-      {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div></div> : myTurn ? <>
-        <p className="muted">Choose Truth or Dare. Your selection will appear on every connected device.</p>
+      {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div>{host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}</div> : myTurn ? <>
+        <p className="muted">Choose Truth or Dare. The prompt will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
+        {host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       </> : <div className="safety-note"><Users size={17}/><span>Waiting for <b>{currentPlayer?.display_name}</b> to choose Truth or Dare. The game updates automatically.</span></div>}
+      {host&&!room.current_prompt&&!myTurn&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       <div className="adult-toggle"><div><b>My 18+ consent</b><small>Every player must opt in; this is not age verification</small></div><button className={'switch '+(me?.adult_opt_in?'on':'')} onClick={()=>run(async()=>{await setAdultConsent(roomId,!me?.adult_opt_in);await refresh();},!me?.adult_opt_in?'You opted in to the 18+ category.':'You opted out of the 18+ category.') }><i/></button></div>
       {room.allow_custom&&<button className="text-btn" onClick={()=>setCustomOpen(true)}><Plus size={15}/> Add a custom prompt</button>}
       <div className="turn-dots">{playerOrder.map(p=><i key={p.id} className={p.id===room.current_player_id?'active':''}/>)}</div>
     </>}
     {(screen==='truth-categories'||screen==='dare-categories') && <>
       <button className="back-link" onClick={()=>setScreen('game')}><ArrowLeft size={15}/> Back</button>
-      <h2>{screen==='truth-categories'?'Get honest.':'Bring the energy.'}</h2><p className="muted">Choose a category to reveal one unused prompt.</p>
+      <h2>{screen==='truth-categories'?'Truth categories':'Dare categories'}</h2><p className="muted">Choose a category.</p>
       <div className="category-list">{(screen==='truth-categories'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map((c,i)=><button className="category-row" key={c} onClick={()=>getPrompt(screen==='truth-categories'?'truth':'dare',c)}><span className="category-number">{String(i+1).padStart(2,'0')}</span><span><b>{c}</b><small>{screen==='truth-categories'?'Truth questions':'Dare challenges'}</small></span><ArrowRight size={17}/></button>)}</div>
     </>}
     {screen==='400' && replyForMe && <div className="numbered-message" role="status"><span>Reply from {players.find(player=>player.user_id===replyForMe.sender_user_id)?.display_name||'the original asker'}</span><p>{replyForMe.message_text}</p></div>}
@@ -661,6 +670,7 @@ export default function OnlineGame({ onBack }) {
       <div className="safety-note"><ShieldCheck size={17}/><span>Keep messages respectful. Do not share passwords, contact details, or private information.</span></div>
     </>}
     {loading&&<p className="tiny-note"><LoaderCircle className="spin" size={14}/> Working…</p>}
+    {settingsOpen&&<div className="modal-backdrop" onClick={closeSettings}><section className="modal online-settings-modal" role="dialog" aria-modal="true" aria-labelledby="online-settings-title" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={closeSettings} aria-label="Close settings"><X/></button><div className="step-label">ROOM SETTINGS</div><h2 id="online-settings-title">Settings</h2>{host&&room&&screen!=='finished'&&<><div className="setting-row"><div><b>18+ prompts</b><small>Each player must opt in separately</small></div><button type="button" className={'switch '+(room.allow_adult?'on':'')} disabled={loading} aria-label="Toggle 18+ prompts" aria-pressed={room.allow_adult} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Custom prompts</b><small>Allow players to add prompts</small></div><button type="button" className={'switch '+(room.allow_custom?'on':'')} disabled={loading} aria-label="Toggle custom prompts" aria-pressed={room.allow_custom} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></> }<div className="setting-row"><div><b>Notification sounds</b><small>Sound is {notificationMuted?'off':'on'}</small></div><button type="button" className={'switch '+(!notificationMuted?'on':'')} aria-label="Toggle notification sounds" aria-pressed={!notificationMuted} onClick={()=>setNotificationMuted(value=>!value)}><i/></button></div><div className="modal-bottom"><button className="primary-btn" type="button" onClick={closeSettings}>Done</button></div></section></div>}
     {customOpen&&<div className="modal-backdrop" onClick={()=>setCustomOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setCustomOpen(false)}><X/></button><div className="step-label">ROOM CUSTOM PROMPT</div><h2>Add a prompt</h2><p className="muted">Keep it respectful. Anyone can skip any prompt.</p><div className="segmented"><button className={customType==='truth'?'active':''} onClick={()=>{setCustomType('truth');setCustomCategory(truthCategories[0]);}}>Truth</button><button className={customType==='dare'?'active':''} onClick={()=>{setCustomType('dare');setCustomCategory(dareCategories[0]);}}>Dare</button></div><select value={customCategory} onChange={e=>setCustomCategory(e.target.value)}>{(customType==='truth'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map(c=><option key={c}>{c}</option>)}</select><textarea value={customText} onChange={e=>setCustomText(e.target.value)} maxLength={180} placeholder="Write a prompt…"/><div className="modal-bottom"><small>{customText.length}/180</small><button className="primary-btn" disabled={loading||customText.trim().length<5} onClick={addCustom}>Add prompt <Plus size={16}/></button></div></div></div>}
     {leaveConfirm&&<div className="modal-backdrop" onClick={()=>setLeaveConfirm(false)}><section className="modal confirm-modal" role="dialog" aria-modal="true" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={()=>setLeaveConfirm(false)} aria-label="Close"><X/></button><div className="step-label">LEAVE ROOM</div><h2>Leave this game?</h2><p className="muted">Your player status will be updated and the room may continue for the remaining players.</p><div className="modal-bottom confirm-actions"><button className="secondary-btn" type="button" onClick={()=>setLeaveConfirm(false)}>Stay</button><button className="primary-btn" type="button" onClick={()=>{setLeaveConfirm(false);leave();}}>Leave game</button></div></section></div>}
   </section>;

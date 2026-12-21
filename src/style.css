@@ -200,3 +200,10 @@ button,input,textarea,select{min-width:0}
   .local-chat-thread{max-height:calc(100dvh - 110px);min-height:0}
   .chat-message-list{max-height:34vh}
 }
+
+.online-settings-modal{width:min(100%,480px)}
+.online-settings-modal .setting-row{margin:8px 0}
+.online-settings-modal .modal-bottom{justify-content:flex-end}
+.online-settings-modal .modal-bottom .primary-btn{min-width:120px}
+.end-room-btn{margin-top:14px;border-color:#f0779d55;color:#ffc1d2;background:#b3294b22}
+.end-room-btn:hover{border-color:#f0779d99;background:#b3294b38}
