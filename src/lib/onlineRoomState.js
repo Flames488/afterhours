@@ -2,6 +2,11 @@ import { getRoomNumberedReplyForRecipient } from './questions400.js';
 
 const screensToPreserve = new Set(['chat', '400', 'truth-categories', 'dare-categories']);
 
+export function getAutomaticQuestionRecipient(players, userId) {
+  if (!userId || players?.length !== 2 || !players.some(player => player.user_id === userId)) return null;
+  return players.find(player => player.user_id !== userId)?.user_id || null;
+}
+
 export function getRoomScreenAfterRefresh(currentScreen, roomStatus) {
   if (roomStatus === 'finished') return 'finished';
   if (roomStatus === 'waiting') return screensToPreserve.has(currentScreen) ? currentScreen : 'lobby';

@@ -59,6 +59,10 @@
 .selected-question-confirmation span{color:#c4a7ff;font-size:12px;font-weight:800;letter-spacing:.08em}
 .selected-question-confirmation h3{margin:6px 0 0;font-size:17px;line-height:1.4}
 .selected-question-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.question-recipient-note{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 12px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff08}
+.question-recipient-note .avatar{width:36px;height:36px;font-size:20px}
+.question-recipient-note strong{font-size:13px}
+.question-recipient-note small{margin-left:auto;color:#a59bb8;font-size:11px;text-align:right}
 @media(max-width:760px){
  .numbered-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:55vh}
  .numbered-heading{align-items:flex-end}

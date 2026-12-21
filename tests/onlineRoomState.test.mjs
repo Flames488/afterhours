@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getAutomaticQuestionRecipient,
   getNumberedQuestionNotification,
   getRoomScreenAfterRefresh,
 } from '../src/lib/onlineRoomState.js';
+
+test('two-player rooms automatically target the other room member', () => {
+  const players = [
+    { user_id: 'player-a' },
+    { user_id: 'player-b' },
+  ];
+
+  assert.equal(getAutomaticQuestionRecipient(players, 'player-a'), 'player-b');
+  assert.equal(getAutomaticQuestionRecipient(players, 'player-b'), 'player-a');
+  assert.equal(getAutomaticQuestionRecipient(players, null), null);
+  assert.equal(getAutomaticQuestionRecipient(players, 'outsider'), null);
+  assert.equal(getAutomaticQuestionRecipient([...players, { user_id: 'player-c' }], 'player-a'), null);
+});
 
 test('room refresh preserves active screens and moves the lobby into the game', () => {
   assert.equal(getRoomScreenAfterRefresh('lobby', 'playing'), 'game');

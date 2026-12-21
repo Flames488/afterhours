@@ -42,6 +42,7 @@ This audit covers the current source, Supabase migrations, local automated tests
 - **Chat notifications were only checked inside chat:** the chat subscription and polling stopped whenever a player left the chat screen, so incoming messages produced no notice while they were in the game. Room-scoped message monitoring now continues in the room, shows an in-app notice and unread count, and suppresses unread counts while chat is open.
 - **Start-game feedback lagged server success:** the start action waited for a general room refresh that did not itself switch the host out of the lobby. The handler now verifies the returned room is `playing` and moves to the game screen immediately after the successful RPC.
 - **Question send confirmation could look like a failed send:** after the authoritative selection RPC succeeded, a subsequent state-read failure surfaced as a generic request error even though the question was already sent. The UI now shows `Sending…`, distinguishes RPC failure from refresh failure, confirms successful sends, and warns players not to resend when only the follow-up read failed.
+- **Repeated recipient selection in two-player rooms:** the 400 Questions directory required selecting the only other player for every question. In rooms with exactly two authenticated members, the app now identifies the other member and targets them automatically; larger rooms still require an explicit choice.
 
 ## Remaining risks / owner actions
 

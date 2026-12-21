@@ -7,7 +7,7 @@ import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
 import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
-import { getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
+import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
@@ -73,6 +73,8 @@ export default function OnlineGame({ onBack }) {
 
   const me = players.find(p => p.user_id === userId);
   const host = room?.host_user_id === userId;
+  const automaticQuestionRecipientId = getAutomaticQuestionRecipient(players, userId);
+  const selectedQuestionRecipientId = automaticQuestionRecipientId || questionAnswerer;
   const currentPlayer = players.find(p => p.id === room?.current_player_id);
   const myTurn = currentPlayer?.user_id === userId;
   const playNotificationSound = () => {
@@ -380,7 +382,7 @@ export default function OnlineGame({ onBack }) {
   const stageNumberedQuestion = questionNumber => {
     setSelectedQuestionNumber(questionNumber);
     try {
-      localStorage.setItem('afterhours-numbered-selection', JSON.stringify({ roomId, questionNumber, answererUserId: questionAnswerer || '' }));
+      localStorage.setItem('afterhours-numbered-selection', JSON.stringify({ roomId, questionNumber, answererUserId: selectedQuestionRecipientId || '' }));
     } catch {}
   };
   const sendSelectedNumberedQuestion = async () => {
@@ -388,7 +390,7 @@ export default function OnlineGame({ onBack }) {
       setError('Select a question first.');
       return;
     }
-    if (!questionAnswerer) {
+    if (!selectedQuestionRecipientId) {
       setError('Choose the player who will answer.');
       return;
     }
@@ -398,7 +400,7 @@ export default function OnlineGame({ onBack }) {
     let questionWasSent = false;
     try {
       const result = await run(async () => {
-        await select400Question(roomId, questionNumber, questionAnswerer);
+        await select400Question(roomId, questionNumber, selectedQuestionRecipientId);
         questionWasSent = true;
         setSelectedQuestionNumber(null);
         try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
@@ -615,11 +617,19 @@ export default function OnlineGame({ onBack }) {
         <>
           <p className="muted">{questionSession?.next_user_id===userId?'It is your turn to choose a question and a player.':'Waiting for the current asker to choose.'}</p>
           {questionSession?.next_user_id===userId&&<>
-            <label className="field-label" htmlFor="question-answerer">PLAYER TO ANSWER</label>
-            <select id="question-answerer" value={questionAnswerer} onChange={event=>{setQuestionAnswerer(event.target.value);try{const saved=JSON.parse(localStorage.getItem("afterhours-numbered-selection")||"null");if(saved?.roomId===roomId&&selectedQuestionNumber)localStorage.setItem("afterhours-numbered-selection",JSON.stringify({...saved,answererUserId:event.target.value}))}catch{}}}>
-              <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
-            {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!questionAnswerer}>{loadingAction==='send-question'?<><LoaderCircle className="spin" size={16}/> Sending…</>:'Send question'}</button></div></div>}
+            <label className="field-label" htmlFor={automaticQuestionRecipientId ? undefined : 'question-answerer'}>PLAYER TO ANSWER</label>
+            {automaticQuestionRecipientId ? (
+              <div className="question-recipient-note">
+                <span className="avatar">{players.find(player=>player.user_id===automaticQuestionRecipientId)?.avatar||'🎮'}</span>
+                <strong>{players.find(player=>player.user_id===automaticQuestionRecipientId)?.display_name||'The other player'}</strong>
+                <small>Only other player in this room</small>
+              </div>
+            ) : (
+              <select id="question-answerer" value={questionAnswerer} onChange={event=>{setQuestionAnswerer(event.target.value);try{const saved=JSON.parse(localStorage.getItem("afterhours-numbered-selection")||"null");if(saved?.roomId===roomId&&selectedQuestionNumber)localStorage.setItem("afterhours-numbered-selection",JSON.stringify({...saved,answererUserId:event.target.value}))}catch{}}}>
+                <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+              </select>
+            )}
+            {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!selectedQuestionRecipientId}>{loadingAction==='send-question'?<><LoaderCircle className="spin" size={16}/> Sending…</>: 'Send question'}</button></div></div>}
             <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>stageNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
           </>}
         </>
