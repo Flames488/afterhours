@@ -41,12 +41,13 @@ This audit covers the current source, Supabase migrations, local automated tests
 - **400 question delivery depended on manual navigation:** question-state subscriptions only ran while that client was already on the 400 screen. The selected answerer and original asker could miss the updated question/answer state while on the room screen. The state watcher now runs for active rooms and routes the addressed player to 400 Questions when it is their turn; role-specific notifications are tested.
 - **Chat notifications were only checked inside chat:** the chat subscription and polling stopped whenever a player left the chat screen, so incoming messages produced no notice while they were in the game. Room-scoped message monitoring now continues in the room, shows an in-app notice and unread count, and suppresses unread counts while chat is open.
 - **Start-game feedback lagged server success:** the start action waited for a general room refresh that did not itself switch the host out of the lobby. The handler now verifies the returned room is `playing` and moves to the game screen immediately after the successful RPC.
+- **Question send confirmation could look like a failed send:** after the authoritative selection RPC succeeded, a subsequent state-read failure surfaced as a generic request error even though the question was already sent. The UI now shows `Sending…`, distinguishes RPC failure from refresh failure, confirms successful sends, and warns players not to resend when only the follow-up read failed.
 
 ## Remaining risks / owner actions
 
 1. Confirm migration history for 002–006 in Supabase; do not blindly rerun migrations. The current live RPC checks confirm chat and 400-question operations are available.
 2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` and review RLS, function privileges, and Realtime publication results.
-3. For final acceptance, use two independent devices to verify the updated rendered 400-question answer/reply round and Realtime chat notifications after reconnect. This change was verified with focused state/recipient tests and a build, not a new live two-device run.
+3. The deployed Vercel UI has now been exercised with two independent Chrome profiles: one-click start, Question 1 delivery, guest answer, asker reply, reply receipt, chat unread notice outside chat, and sound toggle all passed; the disposable room was ended. Repeat on physical devices and test reconnect/background cases before release.
 4. Configure scheduled cleanup for expired questions and chat messages. Add CAPTCHA/Turnstile and abuse monitoring before public launch; current database throttles do not cover failed attempts or IP-based abuse.
 5. The latest UI-created room was explicitly ended; the live API harness attempted cleanup of its disposable rooms. Confirm no audit rooms remain if desired.
 

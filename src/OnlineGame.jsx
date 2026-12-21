@@ -216,6 +216,7 @@ export default function OnlineGame({ onBack }) {
       try {
         const result = await fetch400QuestionState(roomId);
         if (active) {
+          setError(current => current.includes('confirmation could not be loaded. Do not resend;') ? '' : current);
           const notification = getNumberedQuestionNotification(result.session, result.messages, userId);
           if (notification && notification.key !== lastQuestionNotificationKey.current) {
             lastQuestionNotificationKey.current = notification.key;
@@ -393,16 +394,23 @@ export default function OnlineGame({ onBack }) {
     }
     if (sendQuestionInFlight.current) return;
     sendQuestionInFlight.current = true;
+    const questionNumber = selectedQuestionNumber;
+    let questionWasSent = false;
     try {
-      await run(async () => {
-        const questionNumber = selectedQuestionNumber;
+      const result = await run(async () => {
         await select400Question(roomId, questionNumber, questionAnswerer);
+        questionWasSent = true;
         setSelectedQuestionNumber(null);
         try { localStorage.removeItem('afterhours-numbered-selection'); } catch {}
         const result = await fetch400QuestionState(roomId);
         setQuestionSession(result.session);
         setQuestionMessages(result.messages);
-      }, `Question ${selectedQuestionNumber} sent.`);
+        return true;
+      }, `Question ${questionNumber} sent.`, 'send-question');
+      if (questionWasSent && result === undefined) {
+        setNotice(`Question ${questionNumber} sent.`);
+        setError(`Question ${questionNumber} was sent, but confirmation could not be loaded. Do not resend; reopen 400 Questions to verify its status.`);
+      }
     } finally {
       sendQuestionInFlight.current = false;
     }
@@ -611,7 +619,7 @@ export default function OnlineGame({ onBack }) {
             <select id="question-answerer" value={questionAnswerer} onChange={event=>{setQuestionAnswerer(event.target.value);try{const saved=JSON.parse(localStorage.getItem("afterhours-numbered-selection")||"null");if(saved?.roomId===roomId&&selectedQuestionNumber)localStorage.setItem("afterhours-numbered-selection",JSON.stringify({...saved,answererUserId:event.target.value}))}catch{}}}>
               <option value="">Choose a player</option>{players.filter(p=>p.user_id!==userId).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
-            {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!questionAnswerer}>Send question</button></div></div>}
+            {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!questionAnswerer}>{loadingAction==='send-question'?<><LoaderCircle className="spin" size={16}/> Sending…</>:'Send question'}</button></div></div>}
             <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>stageNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
           </>}
         </>
