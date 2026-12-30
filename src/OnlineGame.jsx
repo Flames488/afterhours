@@ -9,6 +9,7 @@ import questionBankSource from './data/questions400.json';
 import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
+import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -49,6 +50,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [customCategory,setCustomCategory] = useState('Getting to Know You');
   const [customText,setCustomText] = useState('');
   const [roomMessages,setRoomMessages] = useState([]);
+  const [roomReactions,setRoomReactions] = useState([]);
   const [chatReadReceipts,setChatReadReceipts] = useState([]);
   const [typingUserIds,setTypingUserIds] = useState([]);
   const [captureNotice,setCaptureNotice] = useState(null);
@@ -71,6 +73,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const seenRoomMessageIds = useRef(new Set());
   const chatRealtimeRef = useRef(null);
   const typingTimerRef = useRef(null);
+  const reactionTimersRef = useRef(new Map());
   const typingActiveRef = useRef(false);
   const sendChatInFlight = useRef(false);
   const sendQuestionInFlight = useRef(false);
@@ -94,6 +97,26 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const selectedQuestionRecipientId = automaticQuestionRecipientId || questionAnswerer;
   const currentPlayer = players.find(p => p.id === room?.current_player_id);
   const myTurn = currentPlayer?.user_id === userId;
+  const showRoomReaction = useCallback(({ emoji, user_id }) => {
+    if (!isRoomReaction(emoji)) return null;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setRoomReactions(current => [...current.slice(-19), { id, emoji, user_id, receivedAt: Date.now() }]);
+    const timer = window.setTimeout(() => {
+      setRoomReactions(current => current.filter(reaction => reaction.id !== id));
+      reactionTimersRef.current.delete(id);
+    }, 3500);
+    reactionTimersRef.current.set(id, timer);
+    return id;
+  }, []);
+  const clearRoomReactions = useCallback(() => {
+    reactionTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    reactionTimersRef.current.clear();
+    setRoomReactions([]);
+  }, []);
+  useEffect(() => () => {
+    reactionTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    reactionTimersRef.current.clear();
+  }, []);
   const playNotificationSound = () => {
     if (notificationMuted) return;
     try {
@@ -245,6 +268,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       onChange: load,
       onStatus: updateStatus,
       onTyping: setTypingUserIds,
+      onReaction: showRoomReaction,
       onCapture: alert => {
         setCaptureNotice(alert);
         setNotice('A player may have used a screenshot or recording shortcut.');
@@ -269,7 +293,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       setTypingUserIds([]);
       window.clearInterval(poll);
     };
-  }, [roomId, screen, userId, notificationMuted, onNotification]);
+  }, [roomId, screen, userId, notificationMuted, onNotification, showRoomReaction]);
 
   useEffect(() => {
     if (screen !== 'chat') return undefined;
@@ -343,6 +367,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
     setCaptureNotice(null);
@@ -560,6 +585,17 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setChatConnection(navigator.onLine ? 'connecting' : 'offline');
     setScreen('chat');
   }, []);
+  const sendRoomReaction = async emoji => {
+    if (!isRoomReaction(emoji)) return;
+    const id = showRoomReaction({ emoji, user_id: userId });
+    try {
+      if (!chatRealtimeRef.current) throw new Error('Live reactions are reconnecting. Try again shortly.');
+      await chatRealtimeRef.current.sendReaction(emoji);
+    } catch (reactionError) {
+      if (id) setRoomReactions(current => current.filter(reaction => reaction.id !== id));
+      setError(friendlyError(reactionError));
+    }
+  };
   useEffect(() => {
     if (!openChatRequest) return;
     openChat();
@@ -623,6 +659,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
     setCaptureNotice(null);
@@ -654,6 +691,11 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       : chatConnection === 'reconnecting'
         ? 'Reconnecting…'
         : 'Connecting…';
+  const recentRoomReactions = roomReactions.filter(reaction => Date.now() - reaction.receivedAt < 3500);
+  const reactionCounts = roomReactionEmojis.reduce((counts, emoji) => {
+    counts[emoji] = recentRoomReactions.filter(reaction => reaction.emoji === emoji).length;
+    return counts;
+  }, {});
 
   return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''}`}>
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back</button>
@@ -692,11 +734,41 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
-      {room.current_prompt ? <div className="challenge-card"><div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div><div className="step-label">{room.current_category?.toUpperCase()}</div><h2>{room.current_prompt}</h2>{myTurn&&<div className="challenge-answer-section"><label htmlFor="online-truth-answer">Your answer</label><textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here…" disabled={promptAnswerSent}/><button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button></div>}<div className="challenge-actions">{myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip — no pressure</button>}{(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}</div>{host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}</div> : myTurn ? <>
+      {room.current_prompt ? (
+        <div className="challenge-card">
+          <div className={'type-tag '+room.current_type}>{room.current_type==='truth'?'? TRUTH':'✦ DARE'}</div>
+          <div className="step-label">{room.current_category?.toUpperCase()}</div>
+          <h2>{room.current_prompt}</h2>
+        <div className="room-reaction-tools">
+          <span>React to this turn</span>
+          <div className="room-reaction-buttons" role="group" aria-label="Quick reactions">
+            {roomReactionEmojis.map(emoji=>{
+              const count = reactionCounts[emoji];
+              return <button type="button" key={emoji} title={`React with ${emoji}`} aria-label={'React with '+emoji+(count?`, ${count} recent`:'')} disabled={chatConnection!=='connected'} onClick={()=>sendRoomReaction(emoji)}>{emoji}{count>0&&<small>{count}</small>}</button>;
+            })}
+          </div>
+          {recentRoomReactions.length>0&&<div className="room-reaction-burst" aria-live="polite">{recentRoomReactions.slice(-4).map(reaction=><span className="room-reaction-pop" key={reaction.id}>{reaction.emoji}<small>{players.find(player=>player.user_id===reaction.user_id)?.display_name||'You'}</small></span>)}</div>}
+        </div>
+        {myTurn&&<div className="challenge-answer-section">
+          <label htmlFor="online-truth-answer">Your answer</label>
+          <textarea id="online-truth-answer" value={promptAnswerDraft} maxLength={1000} onChange={e=>setPromptAnswerDraft(e.target.value)} placeholder="Write your answer here..." disabled={promptAnswerSent}/>
+          <button className="primary-btn full" type="button" disabled={!promptAnswerDraft.trim()||promptAnswerSent} onClick={()=>{setPromptAnswerSent(true);setNotice('Answer submitted for this prompt.');}}>{promptAnswerSent?<><Check size={16}/> Answer sent</>:<><Send size={16}/> Submit answer</>}</button>
+        </div>}
+        <div className="challenge-actions">
+          {myTurn&&<button className="secondary-btn" onClick={next} disabled={loading}>Skip - no pressure</button>}
+          {(myTurn||host)&&<button className="primary-btn" onClick={next} disabled={loading}>Done <ArrowRight size={16}/></button>}
+        </div>
+        {host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
+        </div>
+      ) : myTurn ? (
+        <>
         <p className="muted">Choose Truth or Dare. The prompt will appear on every connected device.</p>
         <div className="choice-grid"><button className="choice-card truth-card" onClick={()=>setScreen('truth-categories')}><span className="choice-symbol">?</span><b>TRUTH</b><small>Tell us something real.</small><ArrowRight size={17}/></button><button className="choice-card dare-card" onClick={()=>setScreen('dare-categories')}><span className="choice-symbol">✦</span><b>DARE</b><small>Take on the challenge.</small><ArrowRight size={17}/></button></div>
         {host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
-      </> : <div className="safety-note"><Users size={17}/><span>Waiting for <b>{currentPlayer?.display_name}</b> to choose Truth or Dare. The game updates automatically.</span></div>}
+        </>
+      ) : (
+        <div className="safety-note"><Users size={17}/><span>Waiting for <b>{currentPlayer?.display_name}</b> to choose Truth or Dare. The game updates automatically.</span></div>
+      )}
       {host&&!room.current_prompt&&!myTurn&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       <div className="adult-toggle"><div><b>My 18+ consent</b><small>Every player must opt in; this is not age verification</small></div><button className={'switch '+(me?.adult_opt_in?'on':'')} onClick={()=>run(async()=>{await setAdultConsent(roomId,!me?.adult_opt_in);await refresh();},!me?.adult_opt_in?'You opted in to the 18+ category.':'You opted out of the 18+ category.') }><i/></button></div>
       {room.allow_custom&&<button className="text-btn" onClick={()=>setCustomOpen(true)}><Plus size={15}/> Add a custom prompt</button>}

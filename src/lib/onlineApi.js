@@ -1,5 +1,6 @@
 import { ensureGuestSession, rpc, supabase } from './supabase';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './roomInput';
+import { isRoomReaction } from './roomReactions';
 
 export async function createRoom({ name, avatar, allowAdult = false, allowCustom = true }) {
   const nameError = validateDisplayName(name);
@@ -145,8 +146,8 @@ export function subscribeRoomQuestions(roomId, onChange) {
     .subscribe();
   return () => supabase.removeChannel(channel);
 }
-export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyping = () => {}, onCapture = () => {}, userId }) {
-  if (!supabase) return { unsubscribe: () => {}, setTyping: () => {}, notifyCapture: () => {} };
+export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyping = () => {}, onCapture = () => {}, onReaction = () => {}, userId }) {
+  if (!supabase) return { unsubscribe: () => {}, setTyping: () => {}, notifyCapture: () => {}, sendReaction: async () => { throw new Error('Supabase is not configured.'); } };
   let subscribed = false;
   let typing = false;
   const channel = supabase.channel(`room-chat-${roomId}`, {
@@ -163,6 +164,9 @@ export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyp
     })
     .on('broadcast', { event: 'capture-alert' }, ({ payload }) => {
       if (payload?.user_id !== userId) onCapture(payload);
+    })
+    .on('broadcast', { event: 'room-reaction' }, ({ payload }) => {
+      if (payload && payload.user_id !== userId && isRoomReaction(payload.emoji)) onReaction(payload);
     })
     .subscribe(status => {
       subscribed = status === 'SUBSCRIBED';
@@ -181,6 +185,15 @@ export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyp
         event: 'capture-alert',
         payload: { user_id: userId, kind, sent_at: new Date().toISOString() },
         }).catch(error => console.error('Could not send chat capture alert:', error));
+    },
+    sendReaction: async emoji => {
+      if (!isRoomReaction(emoji)) throw new Error('Unsupported room reaction.');
+      if (!subscribed) throw new Error('Live reactions are unavailable while reconnecting.');
+      await channel.send({
+        type: 'broadcast',
+        event: 'room-reaction',
+        payload: { user_id: userId, emoji, sent_at: new Date().toISOString() },
+      });
     },
   };
 }

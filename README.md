@@ -52,7 +52,7 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 
 ## Features
 - **Pass & Play:** local-only game flow, 2–10 players, handoff, categories, prompt no-repeat protection, skip, custom prompts and optional adult content.
-- **Room chat:** online room chat has typing indicators, read receipts, capture-shortcut alerts, live updates, and polling recovery. Requires migrations 004 and 008. Web browsers cannot reliably detect operating-system screenshots or screen recordings, so capture alerts are best-effort and may not appear.
+- **Room chat:** online room chat has typing indicators, read receipts, quick emoji reactions during a turn, capture-shortcut alerts, live updates, and polling recovery. Requires migrations 004 and 008. Web browsers cannot reliably detect operating-system screenshots or screen recordings, so capture alerts are best-effort and may not appear.
 - **Pass & Play chat:** compose a local message for a selected player, use a private handoff gate, and reply in a thread without Supabase.
 - **Pass & Play controls:** Exit and Restart are distinct and require confirmation. Active local state and chat are cleared on exit.
 - **Online:** create/join private 8-character rooms, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.

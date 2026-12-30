@@ -289,3 +289,18 @@ button,input,textarea,select{min-width:0}
 @keyframes notification-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:420px){.notification-popover{right:-42px;width:min(370px,calc(100vw - 24px))}.notification-popover-head{padding:13px}.notification-item{padding:11px 8px}}
 @media(prefers-reduced-motion:reduce){.notification-popover{animation:none}}
+
+.room-reaction-tools{display:flex;flex-direction:column;align-items:center;gap:9px;margin:-10px auto 22px}
+.room-reaction-tools>span{color:#a79bb7;font-size:10px;font-weight:700;letter-spacing:.3px}
+.room-reaction-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:7px}
+.room-reaction-buttons button{position:relative;min-width:42px;height:40px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 9px;border:1px solid #ffffff15;border-radius:14px;background:#ffffff08;font-size:20px;transition:transform .16s ease,border-color .16s ease,background .16s ease}
+.room-reaction-buttons button:hover:not(:disabled){transform:translateY(-2px) scale(1.04);border-color:#ba9aff7a;background:#a78bfa20}
+.room-reaction-buttons button:active:not(:disabled){transform:scale(.95)}
+.room-reaction-buttons button:disabled{opacity:.45;cursor:not-allowed}
+.room-reaction-buttons button small{color:#ded0f6;font-size:10px;font-weight:800}
+.room-reaction-burst{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.room-reaction-pop{display:flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid #b497ec37;border-radius:99px;background:#a78bfa13;animation:reaction-arrive .22s ease-out;color:#e7d9ff;font-size:14px}
+.room-reaction-pop small{color:#b6a9c7;font-size:9px}
+@keyframes reaction-arrive{from{opacity:0;transform:translateY(5px) scale(.9)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:420px){.room-reaction-tools{margin-bottom:18px}.room-reaction-buttons{gap:5px}.room-reaction-buttons button{min-width:38px;height:38px;padding:0 7px}}
+@media(prefers-reduced-motion:reduce){.room-reaction-pop{animation:none}.room-reaction-buttons button{transition:none}}
