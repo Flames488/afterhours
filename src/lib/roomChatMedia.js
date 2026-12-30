@@ -1,0 +1,41 @@
+export const roomChatMediaBucket = 'room-chat-media';
+export const maxRoomChatImageBytes = 5 * 1024 * 1024;
+export const maxRoomChatAudioBytes = 8 * 1024 * 1024;
+
+const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const audioTypes = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav']);
+
+export function validateRoomChatMedia(file, type) {
+  if (!file || typeof file.type !== 'string' || !Number.isFinite(file.size)) {
+    return 'Choose a valid image or audio file.';
+  }
+
+  if (type === 'image') {
+    if (!imageTypes.has(file.type)) return 'Choose a JPEG, PNG, WebP, or GIF image.';
+    if (file.size > maxRoomChatImageBytes) return 'Images must be 5 MB or smaller.';
+    return '';
+  }
+
+  if (type === 'audio') {
+    if (!audioTypes.has(file.type)) return 'This browser produced an unsupported voice-note format.';
+    if (file.size > maxRoomChatAudioBytes) return 'Voice notes must be 8 MB or smaller.';
+    return '';
+  }
+
+  return 'Unsupported chat attachment type.';
+}
+
+export function getRoomChatMediaExtension(mimeType) {
+  const extensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'audio/webm': 'webm',
+    'audio/ogg': 'ogg',
+    'audio/mp4': 'm4a',
+    'audio/mpeg': 'mp3',
+    'audio/wav': 'wav',
+  };
+  return extensions[mimeType] || null;
+}

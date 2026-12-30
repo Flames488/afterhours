@@ -1,6 +1,7 @@
 import { ensureGuestSession, rpc, supabase } from './supabase';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './roomInput';
 import { isRoomReaction } from './roomReactions';
+import { getRoomChatMediaExtension, roomChatMediaBucket, validateRoomChatMedia } from './roomChatMedia';
 
 export async function createRoom({ name, avatar, allowAdult = false, allowCustom = true }) {
   const nameError = validateDisplayName(name);
@@ -49,6 +50,39 @@ export async function sendRoomChatMessage(roomId, messageText) {
     p_message_text: messageText,
   });
 }
+export async function sendRoomChatMediaMessage(roomId, type, file) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const validationError = validateRoomChatMedia(file, type);
+  if (validationError) throw new Error(validationError);
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!user) throw new Error('Sign in before sending room media.');
+
+  const extension = getRoomChatMediaExtension(file.type);
+  if (!extension) throw new Error('Unsupported chat attachment type.');
+  const path = `${roomId}/${user.id}/${crypto.randomUUID()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from(roomChatMediaBucket)
+    .upload(path, file, { contentType: file.type, upsert: false });
+  if (uploadError) throw uploadError;
+
+  try {
+    return await rpc('send_room_chat_media_message', {
+      p_room_id: roomId,
+      p_message_type: type,
+      p_media_path: path,
+      p_media_mime_type: file.type,
+      p_media_size_bytes: file.size,
+    });
+  } catch (error) {
+    if (error?.code) {
+      const { error: cleanupError } = await supabase.storage.from(roomChatMediaBucket).remove([path]);
+      if (cleanupError) console.error('Could not clean up an unsent room chat attachment:', cleanupError);
+    }
+    throw error;
+  }
+}
 export async function fetchRoom(roomId) {
   const [{ data: room, error: roomError }, { data: players, error: playersError }, { data: custom, error: customError }] = await Promise.all([
     supabase.from('game_rooms').select('*').eq('id', roomId).single(),
@@ -77,11 +111,18 @@ export async function fetchRoomChatMessages(roomId) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase
     .from('room_chat_messages')
-    .select('id,room_id,sender_user_id,message_text,created_at')
+    .select('id,room_id,sender_user_id,message_text,created_at,message_type,media_path,media_mime_type')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
   if (error) throw error;
-  return data || [];
+  return Promise.all((data || []).map(async message => {
+    if (!message.media_path) return message;
+    const { data: signed, error: signedUrlError } = await supabase.storage
+      .from(roomChatMediaBucket)
+      .createSignedUrl(message.media_path, 60 * 60);
+    if (signedUrlError) throw signedUrlError;
+    return { ...message, media_url: signed.signedUrl };
+  }));
 }
 export async function fetchRoomChatReadReceipts(roomId) {
   if (!supabase) throw new Error('Supabase is not configured.');

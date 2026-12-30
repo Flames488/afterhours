@@ -20,6 +20,7 @@ where routine_schema = 'public'
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
     'cleanup_expired_room_questions','send_room_chat_message',
+    'send_room_chat_media_message',
     'cleanup_expired_room_chat_messages','get_or_create_room_400_question_session',
     'restart_room_400_question_session','select_room_400_question',
     'submit_room_400_answer','submit_room_400_reply',
@@ -43,6 +44,7 @@ where n.nspname = 'public'
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'cleanup_expired_game_rooms','ask_room_question','answer_room_question',
     'cleanup_expired_room_questions','send_room_chat_message',
+    'send_room_chat_media_message',
     'cleanup_expired_room_chat_messages','get_or_create_room_400_question_session','restart_room_400_question_session','select_room_400_question','submit_room_400_answer','submit_room_400_reply','cleanup_expired_room_400_question_sessions','skip_room_400_question'
   )
 order by p.proname, arguments;
@@ -57,6 +59,20 @@ order by tablename;
 select schemaname, tablename, policyname, roles, cmd, qual
 from pg_policies
 where schemaname = 'public' and tablename in ('room_questions','room_chat_messages','room_400_question_sessions','room_400_question_messages')
+order by policyname;
+
+select id, public, file_size_limit, allowed_mime_types
+from storage.buckets
+where id = 'room-chat-media';
+
+select policyname, roles, cmd, qual, with_check
+from pg_policies
+where schemaname = 'storage' and tablename = 'objects'
+  and policyname in (
+    'room members can upload room chat media',
+    'room members can read room chat media',
+    'members can remove own room chat uploads'
+  )
 order by policyname;
 
 select table_name,
@@ -77,6 +93,7 @@ where routine_schema = 'public'
     'update_game_room_settings','leave_game_room','remove_game_player','end_game_room',
     'ask_room_question','answer_room_question','cleanup_expired_room_questions',
     'send_room_chat_message','cleanup_expired_room_chat_messages',
+    'send_room_chat_media_message',
     'get_or_create_room_400_question_session','restart_room_400_question_session',
     'select_room_400_question','submit_room_400_answer','submit_room_400_reply',
     'cleanup_expired_room_400_question_sessions','skip_room_400_question'

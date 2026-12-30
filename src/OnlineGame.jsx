@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, RefreshCw, Send, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
@@ -10,6 +10,7 @@ import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumbe
 import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
 import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
+import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -56,6 +57,10 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [captureNotice,setCaptureNotice] = useState(null);
   const [unreadRoomMessages,setUnreadRoomMessages] = useState(0);
   const [chatDraft,setChatDraft] = useState('');
+  const [pendingChatMedia,setPendingChatMedia] = useState(null);
+  const [chatMediaUploading,setChatMediaUploading] = useState(false);
+  const [voiceRecording,setVoiceRecording] = useState(false);
+  const [voiceRecordingSeconds,setVoiceRecordingSeconds] = useState(0);
   const [chatConnection,setChatConnection] = useState('connecting');
   const [roomLoading,setRoomLoading] = useState(false);
   const [questionSession,setQuestionSession] = useState(null);
@@ -81,6 +86,25 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const submitReplyInFlight = useRef(false);
   const chatNotificationsInitialized = useRef(false);
   const lastQuestionNotificationKey = useRef('');
+  const chatImageInputRef = useRef(null);
+  const pendingChatMediaUrlRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+  const voiceRecordingChunksRef = useRef([]);
+  const voiceRecordingSecondsRef = useRef(0);
+  const voiceRecordingTimerRef = useRef(null);
+  const discardVoiceRecordingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(voiceRecordingTimerRef.current);
+      voiceRecorderRef.current?.stream?.getTracks().forEach(track => track.stop());
+      voiceRecorderRef.current = null;
+      if (pendingChatMediaUrlRef.current) URL.revokeObjectURL(pendingChatMediaUrlRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (settingsRequested) setSettingsOpen(true);
@@ -281,6 +305,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       userId,
     });
     chatRealtimeRef.current = chatRealtime;
+    if (typingActiveRef.current) chatRealtime.setTyping(true);
     const poll = window.setInterval(load, 7000);
     return () => {
       active = false;
@@ -548,18 +573,22 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   };
   const submitNumberedReply = async event => {
     event.preventDefault();
-    const replyError = validateNumberedAnswer(questionReply);
-    if (replyError) { setError(replyError); return; }
+    const replyText = questionReply.trim();
+    if (replyText) {
+      const replyError = validateNumberedAnswer(replyText);
+      if (replyError) { setError(replyError); return; }
+    }
     if (submitReplyInFlight.current) return;
     submitReplyInFlight.current = true;
     try {
       await run(async () => {
-        await submit400Reply(roomId, questionReply.trim());
+        if (replyText) await submit400Reply(roomId, replyText);
+        else await skip400Question(roomId);
         setQuestionReply('');
         const result = await fetch400QuestionState(roomId);
         setQuestionSession(result.session);
         setQuestionMessages(result.messages);
-      }, 'Reply sent. The next turn is ready.');
+      }, replyText ? 'Reply sent. The next turn is ready.' : 'Question completed. The next turn is ready.');
     } finally {
       submitReplyInFlight.current = false;
     }
@@ -620,6 +649,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   };
   const sendChat = async event => {
     event.preventDefault();
+    if (chatMediaUploading || voiceRecording) return;
     const validationError = validateChatMessage(chatDraft);
     if (validationError) { setError(validationError); return; }
     if (sendChatInFlight.current) return;
@@ -634,6 +664,128 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       sendChatInFlight.current = false;
     }
   };
+  const clearPendingChatMedia = () => {
+    if (pendingChatMediaUrlRef.current) URL.revokeObjectURL(pendingChatMediaUrlRef.current);
+    pendingChatMediaUrlRef.current = null;
+    setPendingChatMedia(null);
+  };
+  const queueChatMedia = (file, type) => {
+    const validationError = validateRoomChatMedia(file, type);
+    if (validationError) { setError(validationError); return; }
+    clearPendingChatMedia();
+    const previewUrl = URL.createObjectURL(file);
+    pendingChatMediaUrlRef.current = previewUrl;
+    setPendingChatMedia({ file, type, previewUrl });
+    setError('');
+  };
+  const sendChatMedia = async (file, type) => {
+    const validationError = validateRoomChatMedia(file, type);
+    if (validationError) { setError(validationError); return; }
+    if (chatMediaUploading) return;
+    setChatMediaUploading(true);
+    setError('');
+    setNotice('');
+    try {
+      await sendRoomChatMediaMessage(roomId, type, file);
+      updateChatDraft('');
+      clearPendingChatMedia();
+      try {
+        await loadRoomMessages();
+      } catch (refreshError) {
+        setError(`Attachment sent, but the chat history could not refresh: ${friendlyError(refreshError)}`);
+        return;
+      }
+      setNotice(type === 'image' ? 'Photo sent.' : 'Voice note sent.');
+    } catch (mediaError) {
+      setError(friendlyError(mediaError));
+    } finally {
+      if (mountedRef.current) setChatMediaUploading(false);
+    }
+  };
+  const handleChatImageSelection = event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) queueChatMedia(file, 'image');
+  };
+  const startVoiceRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError('Voice notes are not supported by this browser.');
+      return;
+    }
+    const formats = ['audio/webm', 'audio/ogg', 'audio/mp4'];
+    const canCheckMimeTypes = typeof MediaRecorder.isTypeSupported === 'function';
+    const mimeType = canCheckMimeTypes ? formats.find(type => MediaRecorder.isTypeSupported(type)) : '';
+    if (canCheckMimeTypes && !mimeType) {
+      setError('This browser does not support a compatible voice-note format.');
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      voiceRecordingChunksRef.current = [];
+      recorder.ondataavailable = event => {
+        if (event.data.size > 0) voiceRecordingChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        window.clearInterval(voiceRecordingTimerRef.current);
+        stream.getTracks().forEach(track => track.stop());
+        voiceRecorderRef.current = null;
+        if (mountedRef.current) {
+          setVoiceRecording(false);
+          setError('Voice recording failed. Check microphone permission and try again.');
+        }
+      };
+      recorder.onstop = () => {
+        window.clearInterval(voiceRecordingTimerRef.current);
+        stream.getTracks().forEach(track => track.stop());
+        voiceRecorderRef.current = null;
+        if (!mountedRef.current) return;
+        setVoiceRecording(false);
+        if (discardVoiceRecordingRef.current) {
+          discardVoiceRecordingRef.current = false;
+          voiceRecordingChunksRef.current = [];
+          return;
+        }
+        const type = (recorder.mimeType || mimeType || '').split(';')[0].trim().toLowerCase();
+        const extension = getRoomChatMediaExtension(type);
+        if (!extension) {
+          setError('This browser produced an unsupported voice-note format.');
+          return;
+        }
+        const file = new File(voiceRecordingChunksRef.current, `voice-note.${extension}`, { type });
+        voiceRecordingChunksRef.current = [];
+        if (file.size > 0) queueChatMedia(file, 'audio');
+        else setError('The voice note was empty. Record it again.');
+      };
+      recorder.start();
+      voiceRecorderRef.current = recorder;
+      discardVoiceRecordingRef.current = false;
+      setVoiceRecording(true);
+      voiceRecordingSecondsRef.current = 0;
+      setVoiceRecordingSeconds(0);
+      window.clearInterval(voiceRecordingTimerRef.current);
+      voiceRecordingTimerRef.current = window.setInterval(() => {
+        voiceRecordingSecondsRef.current += 1;
+        setVoiceRecordingSeconds(voiceRecordingSecondsRef.current);
+        if (voiceRecordingSecondsRef.current >= 60) stopVoiceRecording();
+      }, 1000);
+      setError('');
+    } catch (recordingError) {
+      stream?.getTracks().forEach(track => track.stop());
+      setError(recordingError?.name === 'NotAllowedError'
+        ? 'Microphone access was denied. Allow microphone access to record a voice note.'
+        : friendlyError(recordingError));
+    }
+  };
+  const stopVoiceRecording = () => {
+    window.clearInterval(voiceRecordingTimerRef.current);
+    if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop();
+  };
   const handleRoomEntrySubmit = event => {
     event.preventDefault();
   };
@@ -645,6 +797,11 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         return true;
       }, undefined, 'exit');
       if (!exited) return;
+    }
+    clearPendingChatMedia();
+    if (voiceRecorderRef.current?.state === 'recording') {
+      discardVoiceRecordingRef.current = true;
+      stopVoiceRecording();
     }
     try {
       localStorage.removeItem('afterhours-online-room');
@@ -698,7 +855,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   }, {});
 
   return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''}`}>
-    <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back</button>
+    <button className="back-link" onClick={()=>roomId?backToRoom():onBack()}><ArrowLeft size={16}/> Back</button>
     <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&screen!=='finished'&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}><LogOut size={14}/> Exit room</button></div>}</div>
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
     {notice&&<div className="inline-note" role="status"><Check size={15}/>{notice}</div>}
@@ -806,7 +963,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         questionSession.asker_user_id===userId ? (
           <div>
             <div className="numbered-message"><span>Answer received</span><p>{questionMessages.filter(m=>m.question_number===questionSession.current_question_number&&m.message_kind==='answer').at(-1)?.message_text||'Loading answer…'}</p></div>
-            <form className="numbered-answer-form" onSubmit={submitNumberedReply}><label htmlFor="numbered-reply">Reply</label><textarea id="numbered-reply" value={questionReply} maxLength={1000} onChange={event=>setQuestionReply(event.target.value)} placeholder="Respond…"/><div className="chat-compose-footer"><small>{questionReply.length}/1000</small><div className="answer-actions"><button className="secondary-btn" type="button" onClick={skipNumberedQuestion} disabled={loading}>Skip</button><button className="primary-btn" type="submit" disabled={loading||!questionReply.trim()}>Done <Check size={16}/></button></div></div></form>
+            <form className="numbered-answer-form" onSubmit={submitNumberedReply}><label htmlFor="numbered-reply">Reply (optional)</label><textarea id="numbered-reply" value={questionReply} maxLength={1000} onChange={event=>setQuestionReply(event.target.value)} placeholder="Respond or tap Done to finish…"/><div className="chat-compose-footer"><small>{questionReply.length}/1000</small><div className="answer-actions"><button className="secondary-btn" type="button" onClick={skipNumberedQuestion} disabled={loading}>Skip</button><button className="primary-btn" type="submit" disabled={loading}>Done <Check size={16}/></button></div></div></form>
           </div>
         ) : (
           <div className="qa-turn-state"><span>QUESTION {questionSession.current_question_number}</span><h3>{numberedBank.questions[questionSession.current_question_number-1]?.text}</h3><p>Waiting for the original asker to read the answer and reply.</p></div>
@@ -863,7 +1020,15 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
               {!sentByMe&&<span className="chat-message-avatar">{player?.avatar||'🎮'}</span>}
               <div className={`chat-message ${sentByMe?'sent':'received'}`}>
                 {!sentByMe&&<span className="chat-sender">{sender}</span>}
-                <p>{message.message_text}</p>
+                {message.message_type==='image'
+                  ? message.media_url
+                    ? <a className="chat-image-link" href={message.media_url} target="_blank" rel="noreferrer"><img className="chat-image" src={message.media_url} alt={`${sender} sent a photo`} loading="lazy"/></a>
+                    : <p>Photo unavailable</p>
+                  : message.message_type==='audio'
+                    ? message.media_url
+                      ? <audio className="chat-audio" controls preload="metadata" src={message.media_url}>Your browser cannot play this voice note.</audio>
+                      : <p>Voice note unavailable</p>
+                    : <p>{message.message_text}</p>}
                 <div className="chat-message-meta">
                   <time dateTime={message.created_at}>{Number.isNaN(timestamp.getTime())?'Just now':timestamp.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>
                   {sentByMe&&seenBy.length>0&&<span className="chat-read-receipt" title={`Seen by ${seenNames.join(', ')||'a room player'}`}><Check size={12}/><Check size={12}/><small>{seenNames.length===1?`Seen by ${seenNames[0]}`:seenNames.length>1?`Seen by ${seenNames.length}`:'Seen'}</small></span>}
@@ -874,10 +1039,25 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         {typingUserIds.length>0&&<div className="chat-typing" role="status"><span className="typing-dots"><i/><i/><i/></span><span>{typingUserIds.map(id=>players.find(player=>player.user_id===id)?.display_name||'Someone').join(', ')} {typingUserIds.length===1?'is':'are'} typing…</span></div>}
       </div>
       {captureNotice&&<div className="chat-capture-notice" role="status">{captureNotice.local?'This device used a ':`${players.find(player=>player.user_id===captureNotice.user_id)?.display_name||'A player'} may have used a `}{captureNotice.kind}. Alerts are best-effort.</div>}
+      {pendingChatMedia&&<section className="chat-media-preview" aria-label="Attachment preview">
+        <div className="chat-media-preview-heading"><b>Preview {pendingChatMedia.type==='image'?'photo':'voice note'}</b><button className="chat-media-btn" type="button" onClick={clearPendingChatMedia} disabled={chatMediaUploading} aria-label="Cancel attachment"><X size={16}/></button></div>
+        {pendingChatMedia.type==='image'
+          ? <img className="chat-media-preview-image" src={pendingChatMedia.previewUrl} alt="Photo ready to send"/>
+          : <audio className="chat-audio" controls preload="metadata" src={pendingChatMedia.previewUrl}>Your browser cannot play this voice note.</audio>}
+        <div className="chat-media-preview-actions"><button className="secondary-btn" type="button" onClick={clearPendingChatMedia} disabled={chatMediaUploading}>Cancel</button><button className="primary-btn" type="button" onClick={()=>sendChatMedia(pendingChatMedia.file,pendingChatMedia.type)} disabled={chatMediaUploading}>{chatMediaUploading?<><LoaderCircle className="spin" size={15}/> Uploading…</>:<>Send {pendingChatMedia.type==='image'?'photo':'voice note'} <Send size={15}/></>}</button></div>
+      </section>}
       <form className="chat-compose" onSubmit={sendChat}>
         <label className="sr-only" htmlFor="room-chat-input">Write a message</label>
-        <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit"/>
-        <div className="chat-compose-footer"><small id="chat-message-limit">{chatDraft.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!chatDraft.trim()} aria-label="Send message">{loading?<LoaderCircle className="spin" size={17}/>:<Send size={17}/>}</button></div>
+        <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit" disabled={Boolean(pendingChatMedia)||chatMediaUploading}/>
+        <input ref={chatImageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleChatImageSelection} aria-label="Choose a photo"/>
+        <div className="chat-compose-footer chat-media-footer">
+          <small id="chat-message-limit">{voiceRecording?`Recording ${voiceRecordingSeconds}s / 60s`:chatMediaUploading?'Uploading attachment…':`${chatDraft.length}/1000`}</small>
+          <div className="chat-media-actions">
+            <button className="chat-media-btn" type="button" onClick={()=>chatImageInputRef.current?.click()} disabled={Boolean(pendingChatMedia)||chatMediaUploading||voiceRecording} aria-label="Choose photo" title="Choose photo"><ImagePlus size={18}/></button>
+            <button className={`chat-media-btn ${voiceRecording?'recording':''}`} type="button" onClick={voiceRecording?stopVoiceRecording:startVoiceRecording} disabled={Boolean(pendingChatMedia)||chatMediaUploading} aria-label={voiceRecording?'Stop recording':'Record voice note'} title={voiceRecording?'Stop recording':'Record voice note'}>{voiceRecording?<Square size={16}/>:<Mic size={18}/>}</button>
+            <button className="primary-btn" type="submit" disabled={loading||Boolean(pendingChatMedia)||chatMediaUploading||voiceRecording||!chatDraft.trim()} aria-label="Send message">{loading?<LoaderCircle className="spin" size={17}/>:<Send size={17}/>}</button>
+          </div>
+        </div>
       </form>
       <p className="chat-privacy-note"><ShieldCheck size={14}/> Room-only chat. Screenshot and recording alerts are best-effort; your device may not expose capture activity to this app.</p>
     </>}
