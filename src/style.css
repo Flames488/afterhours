@@ -260,3 +260,32 @@ button,input,textarea,select{min-width:0}
 @media(max-width:760px){.chat-room-panel{padding:16px 13px;gap:12px}.chat-room-panel .chat-message-list{min-height:260px;max-height:calc(100dvh - 330px)}}
 @media(max-width:420px){.chat-room-panel .chat-message-list{max-height:calc(100dvh - 345px)}.chat-room-identity small{font-size:9px}.chat-connection{padding:6px 8px}}
 @media(prefers-reduced-motion:reduce){.typing-dots i{animation:none}}
+
+.notification-center{position:relative}
+.notification-trigger{position:relative}
+.notification-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border:2px solid #100d19;border-radius:99px;background:#ee72b8;color:#fff;font-size:9px;font-weight:800;line-height:1}
+.notification-popover{position:absolute;z-index:20;top:calc(100% + 12px);right:0;width:min(370px,calc(100vw - 32px));overflow:hidden;border:1px solid #ffffff1c;border-radius:18px;background:linear-gradient(155deg,#211a30,#120f1b);box-shadow:0 22px 70px #000b;animation:notification-in .18s ease-out}
+.notification-popover-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px;border-bottom:1px solid #ffffff12}
+.notification-popover-head b,.notification-popover-head small{display:block}
+.notification-popover-head b{font:700 15px 'Space Grotesk'}
+.notification-popover-head small{margin-top:4px;color:#a198ae;font-size:10px}
+.notification-popover-head button{display:flex;align-items:center;gap:5px;padding:8px;border:0;border-radius:9px;background:#a78bfa14;color:#ceb8ff;font-size:10px;font-weight:700}
+.notification-popover-head button:disabled{opacity:.45;cursor:default}
+.notification-items{max-height:min(62vh,440px);overflow-y:auto;padding:6px}
+.notification-item{width:100%;display:flex;align-items:flex-start;gap:11px;padding:12px 10px;border:0;border-radius:12px;background:transparent;text-align:left}
+.notification-item:hover,.notification-item.unread{background:#ffffff08}
+.notification-item.unread{background:#a78bfa0d}
+.notification-item-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:11px;background:#a78bfa20;color:#c9aaff}
+.notification-item-copy{min-width:0;flex:1}
+.notification-item-copy b,.notification-item-copy small{display:block}
+.notification-item-copy b{margin:1px 0 4px;color:#f2ebfc;font-size:11px}
+.notification-item-copy small{display:-webkit-box;overflow:hidden;color:#b1a7bf;font-size:10px;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.notification-item-copy time{display:block;margin-top:6px;color:#847b92;font-size:9px}
+.notification-item>i{width:7px;height:7px;flex:0 0 7px;margin:5px 1px 0;border-radius:50%;background:#e978bb;box-shadow:0 0 9px #e978bb77}
+.notification-empty{min-height:160px;display:grid;align-content:center;justify-items:center;gap:8px;color:#a99db8}
+.notification-empty svg{color:#bd9af7}
+.notification-empty b{color:#e9e1f2;font-size:12px}
+.notification-empty small{font-size:10px}
+@keyframes notification-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:420px){.notification-popover{right:-42px;width:min(370px,calc(100vw - 24px))}.notification-popover-head{padding:13px}.notification-item{padding:11px 8px}}
+@media(prefers-reduced-motion:reduce){.notification-popover{animation:none}}

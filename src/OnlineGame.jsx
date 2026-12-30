@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
@@ -25,7 +25,7 @@ function friendlyError(error) {
   return message || 'The request failed. Please try again.';
 }
 
-export default function OnlineGame({ onBack, settingsRequested = false, onSettingsClose = () => {} }) {
+export default function OnlineGame({ onBack, settingsRequested = false, onSettingsClose = () => {}, onNotification = () => {}, onRoomExited = () => {}, openChatRequest = false, onChatRequestHandled = () => {} }) {
   const [screen,setScreen] = useState('entry');
   const [name,setName] = useState('');
   const [avatar,setAvatar] = useState('🦊');
@@ -36,6 +36,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [roomCode,setRoomCode] = useState('');
   const [room,setRoom] = useState(null);
   const [players,setPlayers] = useState([]);
+  const playersRef = useRef(players);
+  playersRef.current = players;
   const [custom,setCustom] = useState([]);
   const [userId,setUserId] = useState(null);
   const [loading,setLoading] = useState(false);
@@ -178,6 +180,14 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setChatConnection('reconnecting');
       else setChatConnection('connecting');
     };
+    const notifyIncomingMessage = message => {
+      const sender = playersRef.current.find(player => player.user_id === message.sender_user_id)?.display_name || 'A player';
+      onNotification({
+        title: `${sender} sent a message`,
+        message: message.message_text.slice(0, 140),
+        target: 'chat',
+      });
+    };
     const load = async () => {
       if (requestPending) return;
       requestPending = true;
@@ -191,10 +201,19 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
             message.sender_user_id !== userId && !seenRoomMessageIds.current.has(message.id)
           );
           if (!chatNotificationsInitialized.current) {
-            result.forEach(message => seenRoomMessageIds.current.add(message.id));
-            chatNotificationsInitialized.current = true;
+            if (userId) {
+              result.forEach(message => seenRoomMessageIds.current.add(message.id));
+              const unread = result.filter(message =>
+                message.sender_user_id !== userId
+                && !receipts.some(receipt => receipt.message_id === message.id && receipt.reader_user_id === userId)
+              );
+              setUnreadRoomMessages(unread.length);
+              unread.forEach(notifyIncomingMessage);
+              chatNotificationsInitialized.current = true;
+            }
           } else if (incoming.length > 0) {
             incoming.forEach(message => seenRoomMessageIds.current.add(message.id));
+            incoming.forEach(notifyIncomingMessage);
             if (screen !== 'chat') {
               setUnreadRoomMessages(count => count + incoming.length);
               setNotice(incoming.length === 1 ? 'New room message' : `${incoming.length} new room messages`);
@@ -229,6 +248,11 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       onCapture: alert => {
         setCaptureNotice(alert);
         setNotice('A player may have used a screenshot or recording shortcut.');
+        onNotification({
+          title: 'Capture shortcut alert',
+          message: `${playersRef.current.find(player => player.user_id === alert?.user_id)?.display_name || 'A player'} may have used a screenshot or recording shortcut.`,
+          target: 'chat',
+        });
       },
       userId,
     });
@@ -245,7 +269,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       setTypingUserIds([]);
       window.clearInterval(poll);
     };
-  }, [roomId, screen, userId, notificationMuted]);
+  }, [roomId, screen, userId, notificationMuted, onNotification]);
 
   useEffect(() => {
     if (screen !== 'chat') return undefined;
@@ -259,11 +283,12 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       if (!screenshot && !recording) return;
       const kind = recording ? 'recording shortcut' : 'screenshot shortcut';
       setCaptureNotice({ user_id: userId, kind, local: true });
+      onNotification({ title: 'Capture alert', message: `This device detected a ${kind}; alerts are best-effort.`, target: 'chat' });
       chatRealtimeRef.current?.notifyCapture(kind);
     };
     window.addEventListener('keydown', handleCaptureShortcut);
     return () => window.removeEventListener('keydown', handleCaptureShortcut);
-  }, [screen, userId]);
+  }, [screen, userId, onNotification]);
 
   useEffect(() => {
     if (!roomId || room?.status !== 'playing') return;
@@ -280,6 +305,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
           if (notification && notification.key !== lastQuestionNotificationKey.current) {
             lastQuestionNotificationKey.current = notification.key;
             setNotice(notification.text);
+            onNotification({ title: 'Room update', message: notification.text, target: 'room' });
             playNotificationSound();
             setScreen('400');
           }
@@ -296,7 +322,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     const unsubscribe = subscribe400Questions(roomId, load);
     const poll = window.setInterval(load, 5000);
     return () => { active = false; unsubscribe(); window.clearInterval(poll); };
-  }, [roomId, room?.status, userId, notificationMuted]);
+  }, [roomId, room?.status, userId, notificationMuted, onNotification]);
 
   const run = async (fn, success, action = '') => {
     setLoading(true); setError(''); setNotice('');
@@ -524,7 +550,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     }, 'Question skipped. The next player is ready.');
   };
 
-  const openChat = () => {
+  const openChat = useCallback(() => {
     setUnreadRoomMessages(0);
     window.clearTimeout(typingTimerRef.current);
     typingActiveRef.current = false;
@@ -533,7 +559,12 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setChatDraft('');
     setChatConnection(navigator.onLine ? 'connecting' : 'offline');
     setScreen('chat');
-  };
+  }, []);
+  useEffect(() => {
+    if (!openChatRequest) return;
+    openChat();
+    onChatRequestHandled();
+  }, [openChatRequest, openChat, onChatRequestHandled]);
   const updateChatDraft = value => {
     setChatDraft(value);
     const typing = Boolean(value.trim());
@@ -571,10 +602,23 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     event.preventDefault();
   };
   const backToRoom = () => setScreen(room?.status === 'waiting' ? 'lobby' : 'game');
-  const leave = () => {
-    if (roomId) leaveRoom(roomId).catch(error => console.error('Could not leave room cleanly:', error));
-    localStorage.removeItem('afterhours-online-room');
+  const exitRoom = async () => {
+    if (roomId) {
+      const exited = await run(async () => {
+        await leaveRoom(roomId);
+        return true;
+      }, undefined, 'exit');
+      if (!exited) return;
+    }
+    try {
+      localStorage.removeItem('afterhours-online-room');
+    } catch (storageError) {
+      console.error('Could not clear saved room recovery state:', storageError);
+      setError('The room was exited, but saved reconnect details could not be cleared.');
+      return;
+    }
     setRoomId(null);
+    onRoomExited();
     setRoom(null);
     setPlayers([]);
     setCustom([]);
@@ -612,8 +656,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         : 'Connecting…';
 
   return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''}`}>
-    <button className="back-link" onClick={roomId?()=>setLeaveConfirm(true):onBack}><ArrowLeft size={16}/> {roomId?'Back':'Back'}</button>
-    <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}>Leave game</button></div>}</div>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back</button>
+    <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&screen!=='finished'&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}><LogOut size={14}/> Exit room</button></div>}</div>
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
     {notice&&<div className="inline-note" role="status"><Check size={15}/>{notice}</div>}
     {screen==='entry' && <>
@@ -642,7 +686,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
       <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
     </>}
-    {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={leave}>Back to home <ArrowRight size={16}/></button></>}
+    {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={exitRoom}>Exit room <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
       <div className="game-top"><div className="turn-chip">ROUND IN PROGRESS <span>· TURN {room.turn_number}</span></div><span className="ready-tag">{players.length} PLAYERS</span></div>
       <div className="current-player"><span className="avatar huge">{currentPlayer?.avatar||'🎮'}</span><div><small>{myTurn?'IT’S YOUR TURN':'CURRENT PLAYER'}</small><h2>{currentPlayer?.display_name||'Waiting...'}</h2></div></div>
@@ -768,6 +812,6 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     {loading&&<p className="tiny-note"><LoaderCircle className="spin" size={14}/> Working…</p>}
     {settingsOpen&&<div className="modal-backdrop" onClick={closeSettings}><section className="modal online-settings-modal" role="dialog" aria-modal="true" aria-labelledby="online-settings-title" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={closeSettings} aria-label="Close settings"><X/></button><div className="step-label">ROOM SETTINGS</div><h2 id="online-settings-title">Settings</h2>{host&&room&&screen!=='finished'&&<><div className="setting-row"><div><b>18+ prompts</b><small>Each player must opt in separately</small></div><button type="button" className={'switch '+(room.allow_adult?'on':'')} disabled={loading} aria-label="Toggle 18+ prompts" aria-pressed={room.allow_adult} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Custom prompts</b><small>Allow players to add prompts</small></div><button type="button" className={'switch '+(room.allow_custom?'on':'')} disabled={loading} aria-label="Toggle custom prompts" aria-pressed={room.allow_custom} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></> }<div className="setting-row"><div><b>Notification sounds</b><small>Sound is {notificationMuted?'off':'on'}</small></div><button type="button" className={'switch '+(!notificationMuted?'on':'')} aria-label="Toggle notification sounds" aria-pressed={!notificationMuted} onClick={()=>setNotificationMuted(value=>!value)}><i/></button></div><div className="modal-bottom"><button className="primary-btn" type="button" onClick={closeSettings}>Done</button></div></section></div>}
     {customOpen&&<div className="modal-backdrop" onClick={()=>setCustomOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setCustomOpen(false)}><X/></button><div className="step-label">ROOM CUSTOM PROMPT</div><h2>Add a prompt</h2><p className="muted">Keep it respectful. Anyone can skip any prompt.</p><div className="segmented"><button className={customType==='truth'?'active':''} onClick={()=>{setCustomType('truth');setCustomCategory(truthCategories[0]);}}>Truth</button><button className={customType==='dare'?'active':''} onClick={()=>{setCustomType('dare');setCustomCategory(dareCategories[0]);}}>Dare</button></div><select value={customCategory} onChange={e=>setCustomCategory(e.target.value)}>{(customType==='truth'?truthCategories:dareCategories).filter(c=>room.allow_adult||!c.includes('18+')).map(c=><option key={c}>{c}</option>)}</select><textarea value={customText} onChange={e=>setCustomText(e.target.value)} maxLength={180} placeholder="Write a prompt…"/><div className="modal-bottom"><small>{customText.length}/180</small><button className="primary-btn" disabled={loading||customText.trim().length<5} onClick={addCustom}>Add prompt <Plus size={16}/></button></div></div></div>}
-    {leaveConfirm&&<div className="modal-backdrop" onClick={()=>setLeaveConfirm(false)}><section className="modal confirm-modal" role="dialog" aria-modal="true" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={()=>setLeaveConfirm(false)} aria-label="Close"><X/></button><div className="step-label">LEAVE ROOM</div><h2>Leave this game?</h2><p className="muted">Your player status will be updated and the room may continue for the remaining players.</p><div className="modal-bottom confirm-actions"><button className="secondary-btn" type="button" onClick={()=>setLeaveConfirm(false)}>Stay</button><button className="primary-btn" type="button" onClick={()=>{setLeaveConfirm(false);leave();}}>Leave game</button></div></section></div>}
+    {leaveConfirm&&<div className="modal-backdrop" onClick={()=>setLeaveConfirm(false)}><section className="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="exit-room-title" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={()=>setLeaveConfirm(false)} aria-label="Close"><X/></button><div className="step-label">EXIT ROOM</div><h2 id="exit-room-title">{host?'End and exit this room?':'Exit this room?'}</h2><p className="muted">{host?'As host, exiting ends the room for everyone.':room?'You will leave the room; the game can continue for the other players.':'If you are host, exiting will end the room for everyone; otherwise the other players can continue.'}</p><div className="modal-bottom confirm-actions"><button className="secondary-btn" type="button" onClick={()=>setLeaveConfirm(false)}>Stay in room</button><button className="primary-btn" type="button" disabled={loading} onClick={()=>{setLeaveConfirm(false);exitRoom();}}><LogOut size={16}/> Exit room</button></div></section></div>}
   </section>;
 }
