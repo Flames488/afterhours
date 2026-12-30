@@ -121,7 +121,8 @@ begin
     or p_media_path not like p_room_id::text || '/' || v_uid::text || '/%'
     or p_media_size_bytes is null
     or p_media_size_bytes < 1
-    or p_media_size_bytes > case when p_message_type = 'image' then 5242880 else 8388608 end
+    or (p_message_type = 'image' and p_media_size_bytes > 5242880)
+    or (p_message_type = 'audio' and p_media_size_bytes > 8388608)
     or (p_message_type = 'image' and p_media_mime_type not in ('image/jpeg', 'image/png', 'image/webp', 'image/gif'))
     or (p_message_type = 'audio' and p_media_mime_type not in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav')) then
     raise exception 'Invalid room chat attachment';
