@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, LoaderCircle, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, Users, Wifi, WifiOff, X, PartyPopper } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
@@ -47,6 +47,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [customCategory,setCustomCategory] = useState('Getting to Know You');
   const [customText,setCustomText] = useState('');
   const [roomMessages,setRoomMessages] = useState([]);
+  const [chatReadReceipts,setChatReadReceipts] = useState([]);
+  const [typingUserIds,setTypingUserIds] = useState([]);
+  const [captureNotice,setCaptureNotice] = useState(null);
   const [unreadRoomMessages,setUnreadRoomMessages] = useState(0);
   const [chatDraft,setChatDraft] = useState('');
   const [chatConnection,setChatConnection] = useState('connecting');
@@ -64,6 +67,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
   const seenRoomMessageIds = useRef(new Set());
+  const chatRealtimeRef = useRef(null);
+  const typingTimerRef = useRef(null);
+  const typingActiveRef = useRef(false);
   const sendChatInFlight = useRef(false);
   const sendQuestionInFlight = useRef(false);
   const submitAnswerInFlight = useRef(false);
@@ -176,7 +182,10 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       if (requestPending) return;
       requestPending = true;
       try {
-        const result = await fetchRoomChatMessages(roomId);
+        const [result, receipts] = await Promise.all([
+          fetchRoomChatMessages(roomId),
+          fetchRoomChatReadReceipts(roomId),
+        ]);
         if (active) {
           const incoming = result.filter(message =>
             message.sender_user_id !== userId && !seenRoomMessageIds.current.has(message.id)
@@ -193,6 +202,13 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
             }
           }
           setRoomMessages(result);
+          setChatReadReceipts(receipts);
+          if (screen === 'chat') {
+            await markRoomChatMessagesRead(
+              roomId,
+              result.filter(message => message.sender_user_id !== userId).map(message => message.id)
+            );
+          }
           if (navigator.onLine && chatConnection === 'offline') setChatConnection('reconnecting');
         }
       } catch (error) {
@@ -206,16 +222,48 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     window.addEventListener('online', onlineHandler);
     window.addEventListener('offline', offlineHandler);
     load();
-    const unsubscribe = subscribeRoomChat(roomId, load, updateStatus);
+    const chatRealtime = subscribeRoomChat(roomId, {
+      onChange: load,
+      onStatus: updateStatus,
+      onTyping: setTypingUserIds,
+      onCapture: alert => {
+        setCaptureNotice(alert);
+        setNotice('A player may have used a screenshot or recording shortcut.');
+      },
+      userId,
+    });
+    chatRealtimeRef.current = chatRealtime;
     const poll = window.setInterval(load, 7000);
     return () => {
       active = false;
       window.removeEventListener('online', onlineHandler);
       window.removeEventListener('offline', offlineHandler);
-      unsubscribe();
+      chatRealtime.unsubscribe();
+      if (chatRealtimeRef.current === chatRealtime) chatRealtimeRef.current = null;
+      window.clearTimeout(typingTimerRef.current);
+      typingActiveRef.current = false;
+      setTypingUserIds([]);
       window.clearInterval(poll);
     };
   }, [roomId, screen, userId, notificationMuted]);
+
+  useEffect(() => {
+    if (screen !== 'chat') return undefined;
+    const handleCaptureShortcut = event => {
+      if (event.repeat) return;
+      const key = event.key.toLowerCase();
+      const screenshot = event.key === 'PrintScreen'
+        || ((event.metaKey || event.ctrlKey) && event.shiftKey && ['3', '4'].includes(key));
+      const recording = (event.metaKey && event.altKey && key === 'r')
+        || (event.metaKey && event.shiftKey && key === '5');
+      if (!screenshot && !recording) return;
+      const kind = recording ? 'recording shortcut' : 'screenshot shortcut';
+      setCaptureNotice({ user_id: userId, kind, local: true });
+      chatRealtimeRef.current?.notifyCapture(kind);
+    };
+    window.addEventListener('keydown', handleCaptureShortcut);
+    return () => window.removeEventListener('keydown', handleCaptureShortcut);
+  }, [screen, userId]);
 
   useEffect(() => {
     if (!roomId || room?.status !== 'playing') return;
@@ -269,6 +317,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setChatReadReceipts([]);
+    setTypingUserIds([]);
+    setCaptureNotice(null);
     setQuestionSession(null);
     setQuestionMessages([]);
     setQuestionAnswer('');
@@ -475,11 +526,30 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
 
   const openChat = () => {
     setUnreadRoomMessages(0);
+    window.clearTimeout(typingTimerRef.current);
+    typingActiveRef.current = false;
     setError('');
     setNotice('');
     setChatDraft('');
     setChatConnection(navigator.onLine ? 'connecting' : 'offline');
     setScreen('chat');
+  };
+  const updateChatDraft = value => {
+    setChatDraft(value);
+    const typing = Boolean(value.trim());
+    if (!typing) {
+      window.clearTimeout(typingTimerRef.current);
+      if (typingActiveRef.current) chatRealtimeRef.current?.setTyping(false);
+      typingActiveRef.current = false;
+      return;
+    }
+    if (!typingActiveRef.current) chatRealtimeRef.current?.setTyping(true);
+    typingActiveRef.current = true;
+    window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = window.setTimeout(() => {
+      chatRealtimeRef.current?.setTyping(false);
+      typingActiveRef.current = false;
+    }, 1400);
   };
   const sendChat = async event => {
     event.preventDefault();
@@ -490,7 +560,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     try {
     const sent = await run(() => sendRoomChatMessage(roomId, chatDraft.trim()), 'Message sent.');
     if (sent) {
-      setChatDraft('');
+      updateChatDraft('');
       loadRoomMessages().catch(error => setError(`Message sent, but the chat history could not refresh: ${friendlyError(error)}`));
     }
     } finally {
@@ -509,6 +579,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setChatReadReceipts([]);
+    setTypingUserIds([]);
+    setCaptureNotice(null);
     setQuestionSession(null);
     setQuestionMessages([]);
     setQuestionAnswer('');
@@ -538,7 +611,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         ? 'Reconnecting…'
         : 'Connecting…';
 
-  return <section className="panel narrow online-live">
+  return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''}`}>
     <button className="back-link" onClick={roomId?()=>setLeaveConfirm(true):onBack}><ArrowLeft size={16}/> {roomId?'Back':'Back'}</button>
     <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}>Leave game</button></div>}</div>
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
@@ -645,29 +718,52 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       )}
     </>}
     {screen==='chat' && room && <>
-      <button className="back-link" onClick={backToRoom}><ArrowLeft size={15}/> Back to room</button>
-      <div className="chat-heading"><div><div className="step-label"><MessageCircle size={14}/> ROOM CHAT</div><h2>Conversation</h2></div><div className={`chat-connection ${chatConnection}`} role="status">{chatConnection==='connected'?<Wifi size={15}/>:<WifiOff size={15}/>}<span>{connectionLabel}</span></div></div>
-      <p className="muted">Messages are visible only to players currently in this active room.</p>
+      <div className="chat-topbar">
+        <button className="chat-back" onClick={backToRoom} aria-label="Back to room"><ArrowLeft size={18}/></button>
+        <div className="chat-room-identity">
+          <div className="chat-room-avatar"><MessageCircle size={19}/></div>
+          <div><b>Room chat</b><small>{players.length} players · #{roomCode}</small></div>
+        </div>
+        <div className={`chat-connection ${chatConnection}`} role="status" aria-label={connectionLabel}>
+          <i/><span>{chatConnection==='connected'?'Live':chatConnection==='offline'?'Offline':'Connecting'}</span>
+        </div>
+      </div>
+      <div className="chat-member-strip" aria-label="Players in this room">
+        {players.slice(0, 7).map(player=><span key={player.user_id} title={player.display_name}>{player.avatar||'🎮'}</span>)}
+        {players.length>7&&<small>+{players.length-7}</small>}
+        <span className="chat-members-label">{players.length} here now</span>
+      </div>
       <div className="chat-message-list" role="log" aria-live="polite" aria-relevant="additions text">
         {roomMessages.length===0
-          ? <p className="chat-empty">No messages yet. Start the conversation.</p>
+          ? <div className="chat-empty"><span>✦</span><b>Your room, your conversation</b><small>Say hi and get the game started.</small></div>
           : roomMessages.map(message=>{
             const sentByMe=message.sender_user_id===userId;
-            const sender=players.find(player=>player.user_id===message.sender_user_id)?.display_name||'Room player';
+            const player=players.find(item=>item.user_id===message.sender_user_id);
+            const sender=player?.display_name||'Room player';
             const timestamp=new Date(message.created_at);
-            return <article className={`chat-message ${sentByMe?'sent':'received'}`} key={message.id}>
-              <span className="chat-sender">{sentByMe?'You':sender}</span>
-              <p>{message.message_text}</p>
-              <time dateTime={message.created_at}><Clock3 size={12}/>{Number.isNaN(timestamp.getTime())?'Just now':timestamp.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>
+            const seenBy=chatReadReceipts.filter(receipt=>receipt.message_id===message.id&&receipt.reader_user_id!==userId);
+            const seenNames=seenBy.map(receipt=>players.find(item=>item.user_id===receipt.reader_user_id)?.display_name).filter(Boolean);
+            return <article className={`chat-message-row ${sentByMe?'mine':'theirs'}`} key={message.id}>
+              {!sentByMe&&<span className="chat-message-avatar">{player?.avatar||'🎮'}</span>}
+              <div className={`chat-message ${sentByMe?'sent':'received'}`}>
+                {!sentByMe&&<span className="chat-sender">{sender}</span>}
+                <p>{message.message_text}</p>
+                <div className="chat-message-meta">
+                  <time dateTime={message.created_at}>{Number.isNaN(timestamp.getTime())?'Just now':timestamp.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>
+                  {sentByMe&&seenBy.length>0&&<span className="chat-read-receipt" title={`Seen by ${seenNames.join(', ')||'a room player'}`}><Check size={12}/><Check size={12}/><small>{seenNames.length===1?`Seen by ${seenNames[0]}`:seenNames.length>1?`Seen by ${seenNames.length}`:'Seen'}</small></span>}
+                </div>
+              </div>
             </article>;
           })}
+        {typingUserIds.length>0&&<div className="chat-typing" role="status"><span className="typing-dots"><i/><i/><i/></span><span>{typingUserIds.map(id=>players.find(player=>player.user_id===id)?.display_name||'Someone').join(', ')} {typingUserIds.length===1?'is':'are'} typing…</span></div>}
       </div>
+      {captureNotice&&<div className="chat-capture-notice" role="status">{captureNotice.local?'This device used a ':`${players.find(player=>player.user_id===captureNotice.user_id)?.display_name||'A player'} may have used a `}{captureNotice.kind}. Alerts are best-effort.</div>}
       <form className="chat-compose" onSubmit={sendChat}>
         <label className="sr-only" htmlFor="room-chat-input">Write a message</label>
-        <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>setChatDraft(event.target.value)} placeholder="Write a message…" aria-describedby="chat-message-limit"/>
-        <div className="chat-compose-footer"><small id="chat-message-limit">{chatDraft.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!chatDraft.trim()}>{loading?<><LoaderCircle className="spin" size={16}/> Sending…</>:<><Send size={16}/> Send</>}</button></div>
+        <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit"/>
+        <div className="chat-compose-footer"><small id="chat-message-limit">{chatDraft.length}/1000</small><button className="primary-btn" type="submit" disabled={loading||!chatDraft.trim()} aria-label="Send message">{loading?<LoaderCircle className="spin" size={17}/>:<Send size={17}/>}</button></div>
       </form>
-      <div className="safety-note"><ShieldCheck size={17}/><span>Keep messages respectful. Do not share passwords, contact details, or private information.</span></div>
+      <p className="chat-privacy-note"><ShieldCheck size={14}/> Room-only chat. Screenshot and recording alerts are best-effort; your device may not expose capture activity to this app.</p>
     </>}
     {loading&&<p className="tiny-note"><LoaderCircle className="spin" size={14}/> Working…</p>}
     {settingsOpen&&<div className="modal-backdrop" onClick={closeSettings}><section className="modal online-settings-modal" role="dialog" aria-modal="true" aria-labelledby="online-settings-title" onClick={event=>event.stopPropagation()}><button className="modal-close" type="button" onClick={closeSettings} aria-label="Close settings"><X/></button><div className="step-label">ROOM SETTINGS</div><h2 id="online-settings-title">Settings</h2>{host&&room&&screen!=='finished'&&<><div className="setting-row"><div><b>18+ prompts</b><small>Each player must opt in separately</small></div><button type="button" className={'switch '+(room.allow_adult?'on':'')} disabled={loading} aria-label="Toggle 18+ prompts" aria-pressed={room.allow_adult} onClick={()=>run(async()=>{await updateRoomSettings(roomId,!room.allow_adult,room.allow_custom);await refresh();})}><i/></button></div><div className="setting-row"><div><b>Custom prompts</b><small>Allow players to add prompts</small></div><button type="button" className={'switch '+(room.allow_custom?'on':'')} disabled={loading} aria-label="Toggle custom prompts" aria-pressed={room.allow_custom} onClick={()=>run(async()=>{await updateRoomSettings(roomId,room.allow_adult,!room.allow_custom);await refresh();})}><i/></button></div></> }<div className="setting-row"><div><b>Notification sounds</b><small>Sound is {notificationMuted?'off':'on'}</small></div><button type="button" className={'switch '+(!notificationMuted?'on':'')} aria-label="Toggle notification sounds" aria-pressed={!notificationMuted} onClick={()=>setNotificationMuted(value=>!value)}><i/></button></div><div className="modal-bottom"><button className="primary-btn" type="button" onClick={closeSettings}>Done</button></div></section></div>}

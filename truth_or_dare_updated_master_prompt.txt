@@ -1,0 +1,98 @@
+TRUTH OR DARE — UPDATED MASTER BUILD PROMPT
+
+Act as a senior product designer and senior full-stack engineer. Build the Truth or Dare web game in the repository I provide. Treat the approved visual concept image from our conversation as the exact visual source of truth. The product owner explicitly wants the frontend pages to match that concept, not merely use a similar purple theme.
+
+FIRST: INSPECT, DO NOT REBUILD
+1. Inspect the repository, current stack, routes, components, styling, assets, and working features.
+2. Report what already exists and identify the smallest safe implementation plan.
+3. Preserve useful code and existing conventions. Do not rewrite unrelated files or replace working features.
+4. If the approved visual reference image is not accessible in the repository or conversation context, ask me to provide it before claiming pixel-accurate matching. Do not invent a different design.
+
+PRODUCT
+Create a polished, mobile-first Truth or Dare game for private groups of 2–10 people. It must support two ways to play:
+A. PASS & PLAY — multiple people physically together use one phone. No room code, account, internet connection, or separate device is required for the local game loop.
+B. ONLINE MULTIPLAYER — friends on separate phones/devices join the same private room using a room code or invite link. All clients see synchronized game state.
+
+Both modes must use the same shared game rules, turn logic, prompt library, category selection, skip behavior, and custom prompt rules. Keep mode-specific transport/state adapters separate so local play does not depend on Supabase or network access.
+
+PASS & PLAY FLOW
+- Home screen offers clearly separated “Pass & Play” and “Play Online” actions.
+- Pass & Play setup lets the group add 2–10 player display names and choose simple avatars.
+- Show a clear “Pass the phone to [player]” handoff screen before revealing that player’s turn/prompt.
+- The active player chooses Truth or Dare, then chooses an available category if category selection is enabled.
+- Reveal the prompt only after the handoff/continue action, so the next player does not accidentally see it.
+- Player can complete/respond or skip. Skipping is always allowed and has no penalty.
+- Advance fairly to the next active player. Support restart/end game and return to setup.
+- Keep the game usable offline after the app has loaded; do not make local mode call remote APIs for core gameplay.
+- Make it obvious that this is one-device local play, not a fake online room.
+
+ONLINE FLOW
+- Create private room, generate a secure short room code and invite link.
+- Join with code and display name; validate room status and 2–10 player capacity.
+- Lobby shows members, host, ready status, room code, copy/share invite actions and host-only Start.
+- Synchronized turn selection, Truth/Dare choice, prompt reveal, skip, custom prompts, reactions and next-turn advancement.
+- Host can pause/end room and remove a player with confirmation.
+- Reconnect/refresh restores the player and current state where possible. Show connection and error states honestly.
+- No public matchmaking, accounts, social feed, video/voice calls, payments or global leaderboards in this MVP.
+
+VISUAL DESIGN — STRICT REQUIREMENT
+- Recreate the approved concept’s screen composition and visual language as closely as possible: deep black / dark-purple backgrounds, neon-purple highlights, subtle gradients and glow, rounded dark cards, high-contrast typography, polished player avatars, playful bottle/spinner centerpiece, and smooth restrained transitions.
+- Match the reference’s hierarchy, spacing, card proportions, button shapes, icon treatment, color balance, and screen layouts. Do not reinterpret the concept or add a new visual direction.
+- Apply the same design system consistently to every page and state: home, mode selection, local player setup, pass-phone handoff, online create/join, lobby, category selection, bottle/spinner, Truth/Dare choice, prompt reveal, reactions/voting, pause/settings, and results.
+- Mobile-first for common Android phones, then responsive tablet and desktop layouts.
+- Use Framer Motion only where it improves the experience. Animations must be smooth and lightweight; respect reduced-motion preferences. Avoid excessive glow, visual clutter, heavy 3D, and performance-draining effects.
+- Build reusable design tokens and components for colors, typography, spacing, radii, shadows, buttons, cards, avatars, modals and transitions.
+- Do not use placeholder boxes or generic template styling where the concept shows a designed component. Use original assets or lightweight CSS/SVG where appropriate; do not copy copyrighted third-party artwork.
+- Before declaring the UI complete, compare every implemented screen against the supplied reference and fix visible inconsistencies.
+
+GAMEPLAY & CONTENT
+- Built-in curated Truth and Dare categories based on the supplied question-library PDF. Preserve the supplied category structure and prompt wording unless a specific prompt is unsafe or unclear.
+- Categories include Getting to Know You, Funny/Awkward/Random, Crush/Dating/Romance, About Us/Flirty, Bold/Adult/Intimate (18+), and dare categories from the supplied library.
+- Adult category must be explicitly opt-in and hidden unless the player/group enables it. An age confirmation is not identity verification; do not claim otherwise.
+- Players can add custom Truth or Dare prompts during an active game. Allow room/local settings to disable custom prompts. Validate non-empty text and reasonable length; display who added it where appropriate.
+- Prevent repeats during a session until the category is exhausted; then use a clear fallback.
+- Include optional turn timer only if it does not pressure players. Timer expiry must not force an answer or dare.
+- Never include prompts requiring forced contact, nudity, intimate images, illegal acts, dangerous stunts, humiliation, harassment, or posting/sharing private content without permission.
+- Every player can skip any prompt without penalty. Do not store answers, private media, or sensitive disclosures.
+
+TECH STACK
+- Prefer the existing stack if the repository already has one.
+- For a new project: React + Vite + TypeScript; Tailwind CSS; Framer Motion used sparingly.
+- Online backend: Supabase PostgreSQL + Supabase Realtime; Vercel frontend hosting. No dedicated VPS required for initial MVP.
+- Pass & Play state must be local and independent of Supabase. Persist only minimal local setup/preferences if useful; do not upload local session data.
+- Keep secrets server-side. Never expose Supabase service-role keys in the browser.
+
+ONLINE SECURITY & RELIABILITY
+- Server/database is source of truth for online room membership, host permissions, turn state and prompt selection.
+- Use atomic RPC/transactions or equivalent guarded mutations for join/start/select/skip/advance actions.
+- Verify room membership and actor permissions on every mutation. Prevent duplicate turn advances using a version/turn ID or idempotency mechanism.
+- Apply RLS policies so room data is scoped to members. Never trust client-supplied host identity.
+- Broadcast committed state changes; reconcile from authoritative state after reconnect rather than relying only on missed events.
+- Add expiry/cleanup for abandoned rooms and sensible rate limits for room creation/join attempts.
+- Do not expose room secrets or privileged keys.
+
+IMPLEMENTATION PHASES
+1. Repository audit and implementation plan.
+2. Design system and frontend screen implementation against the exact visual reference. Build all required pages/states with realistic local state.
+3. Pass & Play complete end-to-end, including player setup, phone handoff, turn selection, prompt reveal, skip, custom prompts and restart.
+4. Shared game engine and prompt library; add tests for turn order, no-repeat behavior, categories, skip and custom prompts.
+5. Online room lifecycle, lobby and real-time state.
+6. Security, reconnect/recovery, loading/empty/error/room-full states.
+7. Responsive/accessibility/performance polish and deployment documentation.
+
+TESTS & ACCEPTANCE
+- Pass & Play supports 2–10 people on one phone, works without network after initial load, and never exposes the next prompt before handoff.
+- Online: two or more separate devices can join the same room and see synchronized lobby and gameplay state.
+- Both modes use the same game rules and prompt selection behavior.
+- Truth/Dare selection, custom prompt addition, skip and turn advancement work correctly.
+- No accidental duplicate turns or state corruption after refresh/reconnect.
+- Unauthorized users cannot control another room.
+- Test small Android viewport sizes, touch targets, keyboard/accessibility basics, reduced motion and production build.
+- Run type checks, lint, unit/integration tests and production build. Fix failures; do not hide them.
+- Do not claim online multiplayer works until tested on at least two separate devices/networks.
+- Finish with changed-file list, implemented features, exact test commands/results, deployment steps, required environment variables, and known limitations.
+
+SCOPE DISCIPLINE
+Do not add SaaS billing, public matchmaking, user profiles, social feeds, global rankings, AI prompt generation, media uploads, voice/video calling, or complex progression. Do not invent extra modes. Build the requested Pass & Play and Online Multiplayer modes well.
+
+START NOW by auditing the repository. If the reference image is unavailable, request it before detailed visual implementation. Otherwise proceed without asking unnecessary questions. Be honest, economical with dependencies, and avoid unrelated refactors.

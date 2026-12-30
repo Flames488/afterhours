@@ -11,8 +11,8 @@ You do **not** need to create tables manually. The migration file creates them a
 ## B. Run the migration
 1. Open **SQL Editor** in your Supabase project.
 2. Click **New query**.
-3. If this is a new project, run `20261218000100_create_truth_dare_rooms.sql`, then `20261218000200_harden_truth_dare_room_rpcs.sql`, `20261218000300_room_questions.sql`, and `20261219000400_room_chat_messages.sql`.
-4. If migration 001 has already been run, **do not rerun or edit it**. Check each later migration's applied state and run only missing migrations in numerical order. Migration 003 may already have been applied manually; do not rerun it blindly. Migration 004 is new for room chat.
+3. Run every file in `supabase/migrations/` in numerical order, including `20261230000800_room_chat_read_receipts.sql` for read receipts and private chat presence.
+4. If migration 001 has already been run, **do not rerun or edit it**. Check each later migration's applied state and run only missing migrations in numerical order. Migration 003 may already have been applied manually; do not rerun it blindly.
 5. To inspect Supabase CLI migration history, run:
 
    ```sql
@@ -20,12 +20,11 @@ You do **not** need to create tables manually. The migration file creates them a
    ```
 
    Manually running SQL in the SQL Editor may not register it in that ledger; confirm manual execution records separately.
-6. Confirm these tables exist under Table Editor: `game_rooms`, `game_players`, `game_custom_prompts`, `room_questions`, and `room_chat_messages`.
-7. Confirm RLS is enabled for all five tables. The relevant migrations enable it.
-8. Confirm those tables are included in the `supabase_realtime` publication (Database → Publications). The migrations attempt to add them automatically.
-9. Schedule `public.cleanup_expired_room_questions()` and `public.cleanup_expired_room_chat_messages()` (for example, daily with Supabase Cron) so expired private messages are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
-10. For Migration 005, confirm `room_400_question_sessions` and `room_400_question_messages` exist, RLS is enabled, direct table writes remain revoked, and the five numbered-question RPCs are granted only to `authenticated`. Schedule `cleanup_expired_room_400_question_sessions()` for expired session cleanup.
-11. Apply Migration 006 only after Migration 005. It grants `skip_room_400_question` to `authenticated` and does not alter existing 400-question rows.
+6. Confirm the chat tables `room_chat_messages` and `room_chat_read_receipts` exist, and that RLS is enabled for both.
+7. Confirm chat tables are included in the `supabase_realtime` publication (Database → Publications). Migration 008 also restricts typing/capture broadcasts to authenticated active room members.
+8. Schedule `public.cleanup_expired_room_questions()` and `public.cleanup_expired_room_chat_messages()` (for example, daily with Supabase Cron) so expired private messages are deleted. Until scheduled, expired rows are inaccessible through RLS but remain stored.
+9. For Migration 005, confirm `room_400_question_sessions` and `room_400_question_messages` exist, RLS is enabled, direct table writes remain revoked, and the five numbered-question RPCs are granted only to `authenticated`. Schedule `cleanup_expired_room_400_question_sessions()` for expired session cleanup.
+10. Apply Migration 006 only after Migration 005. It grants `skip_room_400_question` to `authenticated` and does not alter existing 400-question rows.
 
 ## C. Set local environment variables
 1. Copy `.env.example` to `.env` in the project root.
@@ -65,5 +64,8 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_your_public_key
 If a room update does not arrive immediately, the app also refreshes room state every seven seconds. If the browser loses its network, restore the same browser session; anonymous guest identity is not recoverable after site data is cleared or on a different device.
 
 ## F. Optional scheduled cleanup
-1. Use Supabase Cron (or pg_cron) to call `select public.cleanup_expired_game_rooms();` hourly.
-2. Run `supabase/VERIFY_AFTER_MIGRATION.sql` in the SQL Editor after each required migration and review the returned results, especially the RLS, RPC privilege, and Realtime publication checks for `room_chat_messages`.
+1. Review the read-only expired-room preview in `supabase/SCHEDULE_CLEANUP.sql`.
+2. Run that script only after confirming the cleanup functions exist and the SQL Editor role can execute them. It does not create or enable `pg_cron`, grant permissions, or run cleanup immediately; it raises an error and schedules nothing if the extension or required permissions are missing.
+3. The room job marks only expired (`expires_at <= now()`) waiting/playing rooms as finished. It does not delete room, player, or game records. The other jobs delete only expired private question/chat rows or expired 400-question sessions and their related messages.
+4. The named jobs are idempotent: matching jobs are left alone; conflicting or inactive jobs cause an error for manual inspection. Confirm the four `afterhours-expired-*` jobs and their owners in `cron.job`.
+5. Run `supabase/VERIFY_AFTER_MIGRATION.sql` after the required migrations and review RLS, RPC privileges, and Realtime publication results.

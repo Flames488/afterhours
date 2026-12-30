@@ -82,6 +82,22 @@ export async function fetchRoomChatMessages(roomId) {
   if (error) throw error;
   return data || [];
 }
+export async function fetchRoomChatReadReceipts(roomId) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('room_chat_read_receipts')
+    .select('message_id,reader_user_id,read_at')
+    .eq('room_id', roomId);
+  if (error) throw error;
+  return data || [];
+}
+export async function markRoomChatMessagesRead(roomId, messageIds) {
+  if (!messageIds.length) return;
+  return rpc('mark_room_chat_messages_read', {
+    p_room_id: roomId,
+    p_message_ids: messageIds,
+  });
+}
 export async function getOrCreate400QuestionSession(roomId) {
   return rpc('get_or_create_room_400_question_session', { p_room_id: roomId });
 }
@@ -129,12 +145,44 @@ export function subscribeRoomQuestions(roomId, onChange) {
     .subscribe();
   return () => supabase.removeChannel(channel);
 }
-export function subscribeRoomChat(roomId, onChange, onStatus = () => {}) {
-  if (!supabase) return () => {};
-  const channel = supabase.channel(`room-chat-${roomId}`)
+export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyping = () => {}, onCapture = () => {}, userId }) {
+  if (!supabase) return { unsubscribe: () => {}, setTyping: () => {}, notifyCapture: () => {} };
+  let subscribed = false;
+  let typing = false;
+  const channel = supabase.channel(`room-chat-${roomId}`, {
+    config: { private: true, presence: { key: `${userId}:${Math.random().toString(36).slice(2)}` } },
+  })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
-    .subscribe(status => onStatus(status));
-  return () => supabase.removeChannel(channel);
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_read_receipts', filter: `room_id=eq.${roomId}` }, onChange)
+    .on('presence', { event: 'sync' }, () => {
+      const typingUsers = Object.values(channel.presenceState())
+        .flat()
+        .filter(presence => presence.user_id && presence.user_id !== userId && presence.typing)
+        .map(presence => presence.user_id);
+      onTyping([...new Set(typingUsers)]);
+    })
+    .on('broadcast', { event: 'capture-alert' }, ({ payload }) => {
+      if (payload?.user_id !== userId) onCapture(payload);
+    })
+    .subscribe(status => {
+      subscribed = status === 'SUBSCRIBED';
+      onStatus(status);
+        if (subscribed) channel.track({ user_id: userId, typing }).catch(error => console.error('Could not update chat typing status:', error));
+    });
+  return {
+    unsubscribe: () => supabase.removeChannel(channel),
+    setTyping: value => {
+        typing = value;
+        if (subscribed) channel.track({ user_id: userId, typing }).catch(error => console.error('Could not update chat typing status:', error));
+    },
+    notifyCapture: kind => {
+        if (subscribed) channel.send({
+        type: 'broadcast',
+        event: 'capture-alert',
+        payload: { user_id: userId, kind, sent_at: new Date().toISOString() },
+        }).catch(error => console.error('Could not send chat capture alert:', error));
+    },
+  };
 }
 export function subscribe400Questions(roomId, onChange) {
   if (!supabase) return () => {};

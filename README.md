@@ -21,7 +21,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 1. Create a Supabase project at https://supabase.com/dashboard.
 2. Open **Authentication → Sign In / Providers → Anonymous Sign-Ins** and enable anonymous sign-ins. This game uses temporary guest identities; no email/password is collected. Supabase recommends CAPTCHA/Turnstile and rate-limit monitoring for public anonymous sign-in endpoints.
 3. Open **SQL Editor → New query**.
-4. For a new Supabase project, run migrations in order: `20261218000100_create_truth_dare_rooms.sql`, `20261218000200_harden_truth_dare_room_rpcs.sql`, `20261218000300_room_questions.sql`, then `20261219000400_room_chat_messages.sql`.
+4. For a new Supabase project, run the migrations in `supabase/migrations/` in numerical order. This includes `20261230000800_room_chat_read_receipts.sql` for chat read receipts.
    If migration 001 has already been run, **do not rerun or edit it**. Check the applied state of each later migration first; apply only missing migrations in numerical order. Migration 003 may already have been applied manually.
 5. In **Project Settings → API**, copy the Project URL and the **publishable key** (or legacy anon key). Put them in `.env`:
 
@@ -33,7 +33,7 @@ VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 6. Save `.env`, restart Vite (`Ctrl+C`, then `npm run dev`). Never use a `service_role` or secret key in this frontend.
 7. Deploy the frontend with the same two environment variables configured in your hosting provider (Vercel → Project → Settings → Environment Variables), then redeploy.
 
-Migration 001 creates the rooms, players and custom prompt tables, enables RLS, and adds the tables to the `supabase_realtime` publication. Migration 002 replaces RPC implementations and grants only; it does not alter or delete existing game records. Migration 003 adds private room-scoped question-and-answer messages. Migration 004 adds expiring private room chat without changing existing game rows. If the publication is unavailable, enable Realtime for `game_rooms`, `game_players`, `game_custom_prompts`, `room_questions` and `room_chat_messages` in Database → Publications.
+Migration 001 creates the rooms, players and custom prompt tables, enables RLS, and adds the tables to the `supabase_realtime` publication. Migration 002 replaces RPC implementations and grants only; it does not alter or delete existing game records. Migration 003 adds private room-scoped question-and-answer messages. Migration 004 adds expiring private room chat. Migration 008 adds room-scoped read receipts. If the publication is unavailable, enable Realtime for the tables used by the migrations in Database → Publications.
 
 ## Build and preview
 
@@ -52,7 +52,7 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 
 ## Features
 - **Pass & Play:** local-only game flow, 2–10 players, handoff, categories, prompt no-repeat protection, skip, custom prompts and optional adult content.
-- **Room chat:** once in a private online room, send ongoing messages with sender names, timestamps, Realtime updates and polling recovery. Requires migration 004; database policy and multi-device operation still need live verification.
+- **Room chat:** online room chat has typing indicators, read receipts, capture-shortcut alerts, live updates, and polling recovery. Requires migrations 004 and 008. Web browsers cannot reliably detect operating-system screenshots or screen recordings, so capture alerts are best-effort and may not appear.
 - **Pass & Play chat:** compose a local message for a selected player, use a private handoff gate, and reply in a thread without Supabase.
 - **Pass & Play controls:** Exit and Restart are distinct and require confirmation. Active local state and chat are cleared on exit.
 - **Online:** create/join private 8-character rooms, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.
@@ -63,7 +63,7 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 ## Important limitations / launch checklist
 - Guest identity is stored in the browser's Supabase Auth session. Clearing site data or changing browser/device loses that guest identity. Players should keep the same browser session to reconnect.
 - The app currently uses Postgres Changes for room synchronization. It is suitable for an initial small launch; Supabase recommends Broadcast for higher-scale realtime systems.
-- A room's 24-hour expiry blocks new joins. The migration includes `cleanup_expired_game_rooms()`; add an hourly scheduled job before significant public usage.
+- A room's 24-hour expiry blocks new joins. `supabase/SCHEDULE_CLEANUP.sql` optionally registers hourly cleanup jobs when pg_cron and the executing role's permissions are available. Room cleanup only marks expired rooms finished; it does not delete rooms, players, or game records.
 - Adult consent is a per-device UI opt-in and cannot prove a player's age. Do not present it as age verification. Keep adult mode off unless all participants are adults.
 - Custom prompts have length/type validation but no human moderation queue. The host should review prompts and players can skip anything.
 - SQL throttles room creation and successful joins per authenticated guest; it does not limit failed attempts or requests by IP. Configure CAPTCHA/Turnstile and abuse monitoring before public launch.
@@ -81,6 +81,7 @@ The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty c
 - `src/data/prompts.json` — curated prompt library
 - `supabase/migrations/` — ordered SQL migrations; never rerun migration 001 on a database where it has already been applied
 - `supabase/VERIFY_AFTER_MIGRATION.sql` — optional SQL checks after migration
+- `supabase/SCHEDULE_CLEANUP.sql` — optional, guarded Cron setup; review before running
 - `SUPABASE_SETUP_CHECKLIST.md` — step-by-step dashboard and deployment checklist
 - `.env.example` — required frontend environment variables
 \n+## 400 Questions collection\n+The implementation does not contain fabricated questions. Add an approved plain-text file with one numbered question per line, then run:\n+\n+```bash\n+npm run import:400 -- C:\\path\\to\\approved-400-questions.txt\n+```\n+\n+The importer requires 400 distinct lines, writes `src/data/questions400.json`, and rejects incomplete or duplicate collections instead of inventing content. Migration 005 is a separate database addition for server-authoritative online session progress and answer/reply delivery; it must not be applied until migrations 001–004 are confirmed.
