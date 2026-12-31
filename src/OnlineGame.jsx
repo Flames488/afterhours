@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
@@ -32,6 +33,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [name,setName] = useState('');
   const [avatar,setAvatar] = useState('🦊');
   const [code,setCode] = useState('');
+  const [inviteQrOpen,setInviteQrOpen] = useState(false);
   const [allowAdult,setAllowAdult] = useState(true);
   const [allowCustom,setAllowCustom] = useState(true);
   const [roomId,setRoomId] = useState(null);
@@ -488,6 +490,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       setError(friendlyError(shareError));
     }
   };
+  const roomInviteUrl = room ? createRoomInviteUrl(window.location.href, room.code) : '';
 
   const getPrompt = async (type,category) => {
     if(!myTurn){setError('It is not your turn yet.');return;}
@@ -913,6 +916,11 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     {screen==='lobby' && room && <>
       <h2>Room lobby</h2>
       <div className="room-code-box"><small>SHARE THIS ROOM CODE</small><strong>{room.code}</strong><button onClick={copy}><Copy size={16}/> Copy code</button></div>
+      <button className="secondary-btn full room-invite-btn" type="button" onClick={()=>setInviteQrOpen(open=>!open)} aria-expanded={inviteQrOpen}><QrCode size={17}/>{inviteQrOpen?'Hide QR invite':'Show QR invite'}</button>
+      {inviteQrOpen&&<div className="room-qr-card">
+        <div className="room-qr-code"><QRCodeSVG value={roomInviteUrl} size={208} level="M" marginSize={3} title="Scan to open the room invitation"/></div>
+        <div><b>Join by scanning</b><p>Have each player scan this with their phone camera. The invite opens this room with the code filled in; they just choose a name and join.</p></div>
+      </div>}
       <div className="lobby-players">{playerOrder.map((p,i)=><div className="player-row" key={p.id}><span className="avatar">{p.avatar}</span><div className="player-info"><b>{p.display_name} {p.user_id===userId?'(You)':''}</b><small>{p.is_host?'Host':'Player '+(i+1)}</small></div><span className="ready-tag"><Check size={13}/>{p.is_ready?'Ready':'Not ready'}</span>{host&&!p.is_host&&<button className="remove-btn" aria-label={`Remove ${p.display_name}`} onClick={()=>run(async()=>{await removePlayer(roomId,p.id);await refresh();},`${p.display_name} removed.`)}><X size={15}/></button>}</div>)}</div>
       <p className="muted tiny-note"><Users size={14}/> {players.length}/10 players · {players.length<2?'Need at least 2 players to start.':'Everyone must be ready.'}</p>
       <button className="primary-btn full" disabled={loading||me?.is_ready} onClick={doReady}>{me?.is_ready?'You are ready':'I am ready'} <Check size={16}/></button>
