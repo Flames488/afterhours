@@ -223,11 +223,14 @@ function App(){
    <span className="online-pill"><i/> PARTY MODE</span><PwaControls/>
    {mode==='local'&&['handoff','game','categories','challenge','settings','local-chat-select','local-chat-compose','local-chat-handoff','local-chat-thread','numbered-400'].includes(page)&&<button className="exit-game-btn" type="button" onClick={()=>requestConfirm('exit')} aria-label="Exit Pass & Play"><LogOut size={16}/><span>Exit game</span></button>}
    <div className="notification-center" ref={notificationCenterRef}>
-    <button className="icon-btn notification-trigger" type="button" aria-label={`Notifications${unreadNotificationCount?`, ${unreadNotificationCount} unread`:''}`} aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}>
-     <Bell size={18}/>{unreadNotificationCount>0&&<span className="notification-badge">{unreadNotificationCount>9?'9+':unreadNotificationCount}</span>}
+    <button className="icon-btn notification-trigger" type="button" aria-label={`Notifications${unreadNotificationCount?`, ${unreadNotificationCount} unread`:''}`} aria-expanded={notificationsOpen} aria-haspopup="dialog" aria-controls="notification-popover" onClick={()=>setNotificationsOpen(open=>!open)}>
+     <Bell size={16}/><ChevronDown className="notification-chevron" size={11}/>{unreadNotificationCount>0&&<span className="notification-badge">{unreadNotificationCount>9?'9+':unreadNotificationCount}</span>}
     </button>
-    {notificationsOpen&&<section className="notification-popover" role="dialog" aria-label="Notifications">
-     <div className="notification-popover-head"><div><b>Notifications</b><small>{unreadNotificationCount?`${unreadNotificationCount} unread`:'You’re all caught up'}</small></div><button type="button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}><CheckCheck size={14}/> Mark all read</button></div>
+    {notificationsOpen&&<section id="notification-popover" className="notification-popover" role="dialog" aria-labelledby="notification-popover-title">
+     <div className="notification-popover-head">
+      <div className="notification-popover-title"><span className="notification-heading-icon"><Bell size={17}/></span><span><b id="notification-popover-title">Notifications</b><small>{unreadNotificationCount?`${unreadNotificationCount} unread`:'You’re all caught up'}</small></span></div>
+      <div className="notification-popover-actions"><button type="button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}><CheckCheck size={14}/> Mark all read</button><button className="notification-close" type="button" onClick={()=>setNotificationsOpen(false)} aria-label="Close notifications"><X size={15}/></button></div>
+     </div>
      {notifications.length===0?<div className="notification-empty"><Bell size={22}/><b>No notifications yet</b><small>Messages and room updates will appear here.</small></div>:<div className="notification-items" aria-live="polite">
       {notifications.map(item=><button type="button" className={`notification-item ${item.read?'':'unread'}`} key={item.id} onClick={()=>openNotification(item)}>
        <span className="notification-item-icon">{item.target==='chat'?<MessageCircle size={16}/>:<Bell size={16}/>}</span>
