@@ -2,6 +2,7 @@ import { ensureGuestSession, rpc, supabase } from './supabase';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './roomInput';
 import { isRoomReaction } from './roomReactions';
 import { getRoomChatMediaExtension, roomChatMediaBucket, validateRoomChatMedia } from './roomChatMedia';
+import { getRoomPresenceUsers } from './onlineRoomState';
 
 export async function createRoom({ name, avatar, allowAdult = false, allowCustom = true }) {
   const nameError = validateDisplayName(name);
@@ -187,7 +188,7 @@ export function subscribeRoomQuestions(roomId, onChange) {
     .subscribe();
   return () => supabase.removeChannel(channel);
 }
-export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyping = () => {}, onCapture = () => {}, onReaction = () => {}, userId }) {
+export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyping = () => {}, onPresence = () => {}, onCapture = () => {}, onReaction = () => {}, userId }) {
   if (!supabase) return { unsubscribe: () => {}, setTyping: () => {}, notifyCapture: () => {}, sendReaction: async () => { throw new Error('Supabase is not configured.'); } };
   let subscribed = false;
   let typing = false;
@@ -197,11 +198,9 @@ export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyp
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_read_receipts', filter: `room_id=eq.${roomId}` }, onChange)
     .on('presence', { event: 'sync' }, () => {
-      const typingUsers = Object.values(channel.presenceState())
-        .flat()
-        .filter(presence => presence.user_id && presence.user_id !== userId && presence.typing)
-        .map(presence => presence.user_id);
-      onTyping([...new Set(typingUsers)]);
+      const { onlineUserIds, typingUserIds } = getRoomPresenceUsers(channel.presenceState(), userId);
+      onPresence(onlineUserIds);
+      onTyping(typingUserIds);
     })
     .on('broadcast', { event: 'capture-alert' }, ({ payload }) => {
       if (payload?.user_id !== userId) onCapture(payload);

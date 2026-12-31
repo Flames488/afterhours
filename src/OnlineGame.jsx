@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -56,6 +56,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [roomReactions,setRoomReactions] = useState([]);
   const [chatReadReceipts,setChatReadReceipts] = useState([]);
   const [typingUserIds,setTypingUserIds] = useState([]);
+  const [onlineChatUserIds,setOnlineChatUserIds] = useState([]);
   const [captureNotice,setCaptureNotice] = useState(null);
   const [unreadRoomMessages,setUnreadRoomMessages] = useState(0);
   const [chatDraft,setChatDraft] = useState('');
@@ -89,6 +90,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const chatNotificationsInitialized = useRef(false);
   const lastQuestionNotificationKey = useRef('');
   const chatImageInputRef = useRef(null);
+  const chatCameraInputRef = useRef(null);
   const pendingChatMediaUrlRef = useRef(null);
   const voiceRecorderRef = useRef(null);
   const voiceRecordingChunksRef = useRef([]);
@@ -234,9 +236,12 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     let requestPending = false;
     const updateStatus = status => {
       if (!active) return;
+      if (status !== 'SUBSCRIBED') setOnlineChatUserIds([]);
       if (!navigator.onLine) setChatConnection('offline');
       else if (status === 'SUBSCRIBED') setChatConnection('connected');
-      else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setChatConnection('reconnecting');
+      else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        setChatConnection('reconnecting');
+      }
       else setChatConnection('connecting');
     };
     const notifyIncomingMessage = message => {
@@ -304,6 +309,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       onChange: load,
       onStatus: updateStatus,
       onTyping: setTypingUserIds,
+      onPresence: setOnlineChatUserIds,
       onReaction: showRoomReaction,
       onCapture: alert => {
         setCaptureNotice(alert);
@@ -328,6 +334,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       window.clearTimeout(typingTimerRef.current);
       typingActiveRef.current = false;
       setTypingUserIds([]);
+      setOnlineChatUserIds([]);
       window.clearInterval(poll);
     };
   }, [roomId, screen, userId, notificationMuted, onNotification, showRoomReaction]);
@@ -709,13 +716,13 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     pendingChatMediaUrlRef.current = null;
     setPendingChatMedia(null);
   };
-  const queueChatMedia = (file, type) => {
+  const queueChatMedia = (file, type, source = 'attachment') => {
     const validationError = validateRoomChatMedia(file, type);
     if (validationError) { setError(validationError); return; }
     clearPendingChatMedia();
     const previewUrl = URL.createObjectURL(file);
     pendingChatMediaUrlRef.current = previewUrl;
-    setPendingChatMedia({ file, type, previewUrl });
+    setPendingChatMedia({ file, type, source, previewUrl });
     setError('');
   };
   const sendChatMedia = async (file, type) => {
@@ -745,7 +752,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const handleChatImageSelection = event => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) queueChatMedia(file, 'image');
+    if (file) queueChatMedia(file, 'image', event.currentTarget === chatCameraInputRef.current ? 'camera' : 'attachment');
   };
   const startVoiceRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -1048,10 +1055,13 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
           <i/><span>{chatConnection==='connected'?'Live':chatConnection==='offline'?'Offline':'Connecting'}</span>
         </div>
       </div>
-      <div className="chat-member-strip" aria-label="Players in this room">
-        {players.slice(0, 7).map(player=><span key={player.user_id} title={player.display_name}>{player.avatar||'🎮'}</span>)}
+      <div className="chat-member-strip" aria-label={`${onlineChatUserIds.length} online now, ${players.length} players in room`}>
+        {players.slice(0, 7).map(player=>{
+          const online = onlineChatUserIds.includes(player.user_id);
+          return <span className={`chat-member-avatar ${online?'online':''}`} key={player.user_id} title={`${player.display_name} · ${online?'online':'offline'}`} aria-label={`${player.display_name} is ${online?'online':'offline'}`}>{player.avatar||'🎮'}</span>;
+        })}
         {players.length>7&&<small>+{players.length-7}</small>}
-        <span className="chat-members-label">{players.length} here now</span>
+        <span className="chat-members-label">{onlineChatUserIds.length} online · {players.length} in room</span>
       </div>
       <div className="chat-message-list" role="log" aria-live="polite" aria-relevant="additions text">
         {roomMessages.length===0
@@ -1087,7 +1097,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       </div>
       {captureNotice&&<div className="chat-capture-notice" role="status">{captureNotice.local?'This device used a ':`${players.find(player=>player.user_id===captureNotice.user_id)?.display_name||'A player'} may have used a `}{captureNotice.kind}. Alerts are best-effort.</div>}
       {pendingChatMedia&&<section className="chat-media-preview" aria-label="Attachment preview">
-        <div className="chat-media-preview-heading"><b>Preview {pendingChatMedia.type==='image'?'photo':'voice note'}</b><button className="chat-media-btn" type="button" onClick={clearPendingChatMedia} disabled={chatMediaUploading} aria-label="Cancel attachment"><X size={16}/></button></div>
+        <div className="chat-media-preview-heading"><b>{pendingChatMedia.source==='camera'?'Preview your snap':`Preview ${pendingChatMedia.type==='image'?'photo':'voice note'}`}</b><button className="chat-media-btn" type="button" onClick={clearPendingChatMedia} disabled={chatMediaUploading} aria-label="Cancel attachment"><X size={16}/></button></div>
         {pendingChatMedia.type==='image'
           ? <img className="chat-media-preview-image" src={pendingChatMedia.previewUrl} alt="Photo ready to send"/>
           : <audio className="chat-audio" controls preload="metadata" src={pendingChatMedia.previewUrl}>Your browser cannot play this voice note.</audio>}
@@ -1097,10 +1107,12 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         <label className="sr-only" htmlFor="room-chat-input">Write a message</label>
         <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit" disabled={Boolean(pendingChatMedia)||chatMediaUploading}/>
         <input ref={chatImageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleChatImageSelection} aria-label="Choose a photo"/>
+        <input ref={chatCameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" onChange={handleChatImageSelection} aria-label="Take a snap"/>
         <div className="chat-compose-footer chat-media-footer">
           <small id="chat-message-limit">{voiceRecording?`Recording ${voiceRecordingSeconds}s / 60s`:chatMediaUploading?'Uploading attachment…':`${chatDraft.length}/1000`}</small>
           <div className="chat-media-actions">
             <button className="chat-media-btn" type="button" onClick={()=>chatImageInputRef.current?.click()} disabled={Boolean(pendingChatMedia)||chatMediaUploading||voiceRecording} aria-label="Choose photo" title="Choose photo"><ImagePlus size={18}/></button>
+            <button className="chat-media-btn" type="button" onClick={()=>chatCameraInputRef.current?.click()} disabled={Boolean(pendingChatMedia)||chatMediaUploading||voiceRecording} aria-label="Take a snap" title="Take a snap"><Camera size={18}/></button>
             <button className={`chat-media-btn ${voiceRecording?'recording':''}`} type="button" onClick={voiceRecording?stopVoiceRecording:startVoiceRecording} disabled={Boolean(pendingChatMedia)||chatMediaUploading} aria-label={voiceRecording?'Stop recording':'Record voice note'} title={voiceRecording?'Stop recording':'Record voice note'}>{voiceRecording?<Square size={16}/>:<Mic size={18}/>}</button>
             <button className="primary-btn" type="submit" disabled={loading||Boolean(pendingChatMedia)||chatMediaUploading||voiceRecording||!chatDraft.trim()} aria-label="Send message">{loading?<LoaderCircle className="spin" size={17}/>:<Send size={17}/>}</button>
           </div>

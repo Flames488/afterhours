@@ -3,8 +3,25 @@ import test from 'node:test';
 import {
   getAutomaticQuestionRecipient,
   getNumberedQuestionNotification,
+  getRoomPresenceUsers,
   getRoomScreenAfterRefresh,
 } from '../src/lib/onlineRoomState.js';
+
+test('room presence reports distinct connected members and other typists', () => {
+  const result = getRoomPresenceUsers({
+    tabA: [
+      { user_id: 'player-a', typing: false },
+      { user_id: 'player-b', typing: true },
+    ],
+    tabB: [{ user_id: 'player-b', typing: true }],
+    tabC: [{ typing: true }],
+  }, 'player-a');
+
+  assert.deepEqual(result, {
+    onlineUserIds: ['player-a', 'player-b'],
+    typingUserIds: ['player-b'],
+  });
+});
 
 test('two-player rooms automatically target the other room member', () => {
   const players = [

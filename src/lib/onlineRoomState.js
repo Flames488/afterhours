@@ -14,6 +14,19 @@ export function getRoomScreenAfterRefresh(currentScreen, roomStatus) {
   return currentScreen;
 }
 
+export function getRoomPresenceUsers(presenceState, userId) {
+  const presenceEntries = Object.values(presenceState || {})
+    .flat()
+    .filter(presence => typeof presence?.user_id === 'string');
+  const onlineUserIds = [...new Set(presenceEntries.map(presence => presence.user_id))];
+  const typingUserIds = [...new Set(
+    presenceEntries
+      .filter(presence => presence.user_id !== userId && presence.typing)
+      .map(presence => presence.user_id)
+  )];
+  return { onlineUserIds, typingUserIds };
+}
+
 export function getNumberedQuestionNotification(session, messages, userId) {
   if (!session || !userId) return null;
 
