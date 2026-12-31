@@ -57,6 +57,21 @@ export async function editRoomChatMessage(messageId, messageText) {
     p_message_text: messageText,
   });
 }
+export async function deleteRoomChatMessage(messageId) {
+  const mediaPath = await rpc('delete_room_chat_message', {
+    p_message_id: messageId,
+  });
+  if (!mediaPath) return { mediaCleanupFailed: false };
+
+  try {
+    const { error } = await supabase.storage.from(roomChatMediaBucket).remove([mediaPath]);
+    if (error) throw error;
+    return { mediaCleanupFailed: false };
+  } catch (error) {
+    console.error('The message was deleted, but its room chat attachment could not be removed:', error);
+    return { mediaCleanupFailed: true };
+  }
+}
 export async function sendRoomChatMediaMessage(roomId, type, file) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const validationError = validateRoomChatMedia(file, type);
@@ -118,7 +133,7 @@ export async function fetchRoomChatMessages(roomId) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase
     .from('room_chat_messages')
-    .select('id,room_id,sender_user_id,message_text,created_at,edited_at,message_type,media_path,media_mime_type')
+    .select('id,room_id,sender_user_id,message_text,created_at,edited_at,deleted_at,message_type,media_path,media_mime_type')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
   if (error) throw error;

@@ -250,8 +250,16 @@ button,input,textarea,select{min-width:0}
 .chat-message-meta{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .chat-message-meta time{color:#b9acc9;font-size:9px}
 .chat-edited-label{color:#a99bb9;font-size:9px}
+.chat-deleted-copy{color:#c1b6cf;font-style:italic}
 .chat-edit-btn{display:grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid #ffffff1a;border-radius:7px;background:#ffffff08;color:#d1b8ff}
 .chat-edit-btn:hover{background:#a78bfa20}
+.chat-delete-btn{color:#f3a5b2}
+.chat-delete-btn:hover{background:#fb71851e}
+.chat-delete-confirm{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;margin-top:8px;padding:9px;border:1px solid #fb71853a;border-radius:11px;background:#fb71850d}
+.chat-delete-confirm span{flex:1 0 100%;color:#e2d5e6;font-size:10px;line-height:1.45}
+.chat-delete-confirm .secondary-btn,.chat-delete-confirm-btn{min-height:30px;padding:6px 9px;border-radius:9px;font-size:10px}
+.chat-delete-confirm-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #fb71855c;background:#fb71851c;color:#ffdce2;font-weight:700}
+.chat-delete-confirm-btn:disabled{opacity:.55;cursor:default}
 .chat-edit-form{display:grid;gap:7px;min-width:min(250px,65vw);margin:7px 0}
 .chat-edit-form textarea{width:100%;min-height:75px;resize:vertical;border:1px solid #ffffff1b;border-radius:10px;background:#100d18;padding:9px;color:#fff;outline:none;font-size:12px;line-height:1.45}
 .chat-edit-form textarea:focus{border-color:#a78bfa99}

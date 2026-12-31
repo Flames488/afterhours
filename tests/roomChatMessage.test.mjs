@@ -7,6 +7,10 @@ const migration = await readFile(
   new URL('../supabase/migrations/20261231001000_room_chat_message_edits.sql', import.meta.url),
   'utf8',
 );
+const deletionMigration = await readFile(
+  new URL('../supabase/migrations/20261231001100_room_chat_message_deletions.sql', import.meta.url),
+  'utf8',
+);
 
 const message = overrides => ({
   message_type: 'text',
@@ -36,4 +40,16 @@ test('database edit RPC enforces active membership, author, type, time, and auth
   assert.match(migration, /v_message\.created_at > now\(\)[\s\S]*v_message\.created_at < now\(\) - interval '15 minutes'/i);
   assert.match(migration, /revoke execute on function public\.edit_room_chat_message\(uuid, text\) from public, anon/i);
   assert.match(migration, /grant execute on function public\.edit_room_chat_message\(uuid, text\) to authenticated/i);
+});
+
+test('database deletion RPC retains a tombstone, clears content, and restricts deletion to the author', () => {
+  assert.match(deletionMigration, /if v_uid is null then raise exception/i);
+  assert.match(deletionMigration, /where room_id = v_room_id and user_id = v_uid/i);
+  assert.match(deletionMigration, /v_message\.sender_user_id <> v_uid/i);
+  assert.match(deletionMigration, /message_text = 'This message was deleted\.'/i);
+  assert.match(deletionMigration, /media_path = null[\s\S]*media_mime_type = null[\s\S]*media_size_bytes = null/i);
+  assert.match(deletionMigration, /deleted_at = now\(\)/i);
+  assert.match(deletionMigration, /returns text/i);
+  assert.match(deletionMigration, /revoke execute on function public\.delete_room_chat_message\(uuid\) from public, anon/i);
+  assert.match(deletionMigration, /grant execute on function public\.delete_room_chat_message\(uuid\) to authenticated/i);
 });

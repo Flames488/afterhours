@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Camera, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Pencil, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Pencil, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Trash2, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, editRoomChatMessage, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, deleteRoomChatMessage, editRoomChatMessage, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
@@ -63,6 +63,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [chatDraft,setChatDraft] = useState('');
   const [editingMessageId,setEditingMessageId] = useState(null);
   const [editDraft,setEditDraft] = useState('');
+  const [deleteConfirmMessageId,setDeleteConfirmMessageId] = useState(null);
   const [chatEditTime,setChatEditTime] = useState(Date.now());
   const [pendingChatMedia,setPendingChatMedia] = useState(null);
   const [chatMediaUploading,setChatMediaUploading] = useState(false);
@@ -431,6 +432,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setRoomMessages([]);
     setEditingMessageId(null);
     setEditDraft('');
+    setDeleteConfirmMessageId(null);
     clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
@@ -758,6 +760,28 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       cancelEditingMessage();
     }
   };
+  const deleteChatMessage = async message => {
+    const result = await run(() => deleteRoomChatMessage(message.id), undefined, 'delete-message');
+    if (!result) return;
+    setRoomMessages(current => current.map(item => item.id === message.id
+      ? {
+        ...item,
+        message_text: 'This message was deleted.',
+        message_type: 'text',
+        media_path: null,
+        media_mime_type: null,
+        media_url: null,
+        edited_at: null,
+        deleted_at: new Date().toISOString(),
+      }
+      : item));
+    setEditingMessageId(null);
+    setEditDraft('');
+    setDeleteConfirmMessageId(null);
+    setNotice(result.mediaCleanupFailed
+      ? 'Message deleted for everyone, but its attachment could not be removed from storage.'
+      : 'Message deleted for everyone.');
+  };
   const clearPendingChatMedia = () => {
     if (pendingChatMediaUrlRef.current) URL.revokeObjectURL(pendingChatMediaUrlRef.current);
     pendingChatMediaUrlRef.current = null;
@@ -912,6 +936,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setRoomMessages([]);
     setEditingMessageId(null);
     setEditDraft('');
+    setDeleteConfirmMessageId(null);
     clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
@@ -1126,7 +1151,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
               {!sentByMe&&<span className="chat-message-avatar">{player?.avatar||'🎮'}</span>}
               <div className={`chat-message ${sentByMe?'sent':'received'}`}>
                 {!sentByMe&&<span className="chat-sender">{sender}</span>}
-                {message.message_type==='image'
+                {message.deleted_at
+                  ? <p className="chat-deleted-copy">This message was deleted.</p>
+                  : message.message_type==='image'
                   ? message.media_url
                     ? <a className="chat-image-link" href={message.media_url} target="_blank" rel="noreferrer"><img className="chat-image" src={message.media_url} alt={`${sender} sent a photo`} loading="lazy"/></a>
                     : <p>Photo unavailable</p>
@@ -1147,10 +1174,16 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
                       : <p>{message.message_text}</p>}
                 <div className="chat-message-meta">
                   <time dateTime={message.created_at}>{Number.isNaN(timestamp.getTime())?'Just now':timestamp.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>
-                  {message.edited_at&&<small className="chat-edited-label">Edited</small>}
-                  {sentByMe&&editingMessageId!==message.id&&canEditRoomChatMessage(message,userId,chatEditTime)&&<button className="chat-edit-btn" type="button" onClick={()=>startEditingMessage(message)} aria-label="Edit message" title="Edit message"><Pencil size={12}/></button>}
+                  {!message.deleted_at&&message.edited_at&&<small className="chat-edited-label">Edited</small>}
+                  {sentByMe&&!message.deleted_at&&editingMessageId!==message.id&&canEditRoomChatMessage(message,userId,chatEditTime)&&<button className="chat-edit-btn" type="button" onClick={()=>startEditingMessage(message)} aria-label="Edit message" title="Edit message"><Pencil size={12}/></button>}
+                  {sentByMe&&!message.deleted_at&&<button className="chat-edit-btn chat-delete-btn" type="button" onClick={()=>{setDeleteConfirmMessageId(message.id);setEditingMessageId(null);setEditDraft('');}} aria-label="Delete message" title="Delete message"><Trash2 size={12}/></button>}
                   {sentByMe&&seenBy.length>0&&<span className="chat-read-receipt" title={`Seen by ${seenNames.join(', ')||'a room player'}`}><Check size={12}/><Check size={12}/><small>{seenNames.length===1?`Seen by ${seenNames[0]}`:seenNames.length>1?`Seen by ${seenNames.length}`:'Seen'}</small></span>}
                 </div>
+                {sentByMe&&deleteConfirmMessageId===message.id&&!message.deleted_at&&<div className="chat-delete-confirm" role="group" aria-label="Confirm message deletion">
+                  <span>Delete for everyone? The room will see that this message was deleted.</span>
+                  <button className="secondary-btn" type="button" onClick={()=>setDeleteConfirmMessageId(null)} disabled={loadingAction==='delete-message'}>Cancel</button>
+                  <button className="chat-delete-confirm-btn" type="button" onClick={()=>deleteChatMessage(message)} disabled={loadingAction==='delete-message'}>{loadingAction==='delete-message'?<LoaderCircle className="spin" size={13}/>:<Trash2 size={13}/>} Delete</button>
+                </div>}
               </div>
             </article>;
           })}
