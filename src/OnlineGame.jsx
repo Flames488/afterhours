@@ -13,6 +13,7 @@ import { createRoomInviteUrl, normalizeRoomCode, readRoomInvite, validateDisplay
 import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
 import { canEditRoomChatMessage } from './lib/roomChatMessage';
+import { mergeRoomChatMessages, mergeRoomChatReadReceipts } from './lib/roomChatHistory';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -43,6 +44,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [players,setPlayers] = useState([]);
   const playersRef = useRef(players);
   playersRef.current = players;
+  const activeRoomIdRef = useRef(roomId);
+  activeRoomIdRef.current = roomId;
   const [custom,setCustom] = useState([]);
   const [userId,setUserId] = useState(null);
   const [loading,setLoading] = useState(false);
@@ -54,6 +57,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [customCategory,setCustomCategory] = useState('Getting to Know You');
   const [customText,setCustomText] = useState('');
   const [roomMessages,setRoomMessages] = useState([]);
+  const [hasOlderRoomMessages,setHasOlderRoomMessages] = useState(false);
+  const [loadingOlderMessages,setLoadingOlderMessages] = useState(false);
   const [roomReactions,setRoomReactions] = useState([]);
   const [chatReadReceipts,setChatReadReceipts] = useState([]);
   const [typingUserIds,setTypingUserIds] = useState([]);
@@ -84,6 +89,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [selectedQuestionNumber,setSelectedQuestionNumber] = useState(null);
   const [notificationMuted,setNotificationMuted] = useState(false);
   const seenRoomMessageIds = useRef(new Set());
+  const hasLoadedOlderChatPageRef = useRef(false);
   const chatRealtimeRef = useRef(null);
   const typingTimerRef = useRef(null);
   const reactionTimersRef = useRef(new Map());
@@ -195,8 +201,13 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   }, [roomId]);
   const loadRoomMessages = useCallback(async () => {
     if (!roomId) return;
+    const requestedRoomId = roomId;
     const result = await fetchRoomChatMessages(roomId);
-    setRoomMessages(result);
+    if (activeRoomIdRef.current !== requestedRoomId) return;
+    setRoomMessages(current => mergeRoomChatMessages(current, result.messages));
+    if (!hasLoadedOlderChatPageRef.current) {
+      setHasOlderRoomMessages(result.hasMore);
+    }
   }, [roomId]);
 
   useEffect(() => {
@@ -281,18 +292,16 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       if (requestPending) return;
       requestPending = true;
       try {
-        const [result, receipts] = await Promise.all([
-          fetchRoomChatMessages(roomId),
-          fetchRoomChatReadReceipts(roomId),
-        ]);
+        const result = await fetchRoomChatMessages(roomId);
+        const receipts = await fetchRoomChatReadReceipts(roomId, result.messages.map(message => message.id));
         if (active) {
-          const incoming = result.filter(message =>
+          const incoming = result.messages.filter(message =>
             message.sender_user_id !== userId && !seenRoomMessageIds.current.has(message.id)
           );
           if (!chatNotificationsInitialized.current) {
             if (userId) {
-              result.forEach(message => seenRoomMessageIds.current.add(message.id));
-              const unread = result.filter(message =>
+              result.messages.forEach(message => seenRoomMessageIds.current.add(message.id));
+              const unread = result.messages.filter(message =>
                 message.sender_user_id !== userId
                 && !receipts.some(receipt => receipt.message_id === message.id && receipt.reader_user_id === userId)
               );
@@ -309,12 +318,15 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
               playNotificationSound();
             }
           }
-          setRoomMessages(result);
-          setChatReadReceipts(receipts);
+          setRoomMessages(current => mergeRoomChatMessages(current, result.messages));
+          setChatReadReceipts(current => mergeRoomChatReadReceipts(current, receipts));
+          if (!hasLoadedOlderChatPageRef.current) {
+            setHasOlderRoomMessages(result.hasMore);
+          }
           if (screen === 'chat') {
             await markRoomChatMessagesRead(
               roomId,
-              result.filter(message => message.sender_user_id !== userId).map(message => message.id)
+              result.messages.filter(message => message.sender_user_id !== userId).map(message => message.id)
             );
           }
           if (navigator.onLine && chatConnection === 'offline') setChatConnection('reconnecting');
@@ -334,7 +346,12 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     window.addEventListener('offline', offlineHandler);
     load();
     const chatRealtime = subscribeRoomChat(roomId, {
-      onChange: load,
+      onChange: payload => {
+        if (payload?.eventType === 'UPDATE' && payload.new?.room_id === roomId) {
+          setRoomMessages(current => mergeRoomChatMessages(current, [payload.new]));
+        }
+        load();
+      },
       onStatus: updateStatus,
       onTyping: setTypingUserIds,
       onPresence: setOnlineChatUserIds,
@@ -439,6 +456,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    hasLoadedOlderChatPageRef.current = false;
+    setHasOlderRoomMessages(false);
+    setLoadingOlderMessages(false);
     setEditingMessageId(null);
     setEditDraft('');
     setDeleteConfirmMessageId(null);
@@ -769,6 +789,46 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       cancelEditingMessage();
     }
   };
+  const loadOlderRoomMessages = async () => {
+    if (!roomId || loadingOlderMessages || !hasOlderRoomMessages || roomMessages.length === 0) return;
+    const requestedRoomId = roomId;
+    hasLoadedOlderChatPageRef.current = true;
+    setLoadingOlderMessages(true);
+    try {
+      const result = await fetchRoomChatMessages(requestedRoomId, { before: roomMessages[0].created_at });
+      if (activeRoomIdRef.current !== requestedRoomId) return;
+      const receipts = await fetchRoomChatReadReceipts(requestedRoomId, result.messages.map(message => message.id));
+      if (activeRoomIdRef.current !== requestedRoomId) return;
+      result.messages.forEach(message => seenRoomMessageIds.current.add(message.id));
+      setRoomMessages(current => mergeRoomChatMessages(current, result.messages));
+      setChatReadReceipts(current => mergeRoomChatReadReceipts(current, receipts));
+      setHasOlderRoomMessages(result.hasMore);
+      const unread = result.messages.filter(message =>
+        message.sender_user_id !== userId
+        && !receipts.some(receipt => receipt.message_id === message.id && receipt.reader_user_id === userId)
+      );
+      if (userId) {
+        await markRoomChatMessagesRead(
+          requestedRoomId,
+          result.messages.filter(message => message.sender_user_id !== userId).map(message => message.id)
+        );
+      }
+      if (activeRoomIdRef.current !== requestedRoomId) return;
+      setUnreadRoomMessages(count => Math.max(0, count - unread.length));
+      if (unread.length > 0 && userId) {
+        const readAt = new Date().toISOString();
+        setChatReadReceipts(current => mergeRoomChatReadReceipts(current, unread.map(message => ({
+          message_id: message.id,
+          reader_user_id: userId,
+          read_at: readAt,
+        }))));
+      }
+    } catch (loadError) {
+      if (activeRoomIdRef.current === requestedRoomId) setError(friendlyError(loadError));
+    } finally {
+      if (activeRoomIdRef.current === requestedRoomId) setLoadingOlderMessages(false);
+    }
+  };
   const deleteChatMessage = async message => {
     const result = await run(() => deleteRoomChatMessage(message.id), undefined, 'delete-message');
     if (!result) return;
@@ -943,6 +1003,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    hasLoadedOlderChatPageRef.current = false;
+    setHasOlderRoomMessages(false);
+    setLoadingOlderMessages(false);
     setEditingMessageId(null);
     setEditDraft('');
     setDeleteConfirmMessageId(null);
@@ -1147,6 +1210,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         <span className="chat-members-label">{onlineChatUserIds.length} online · {players.length} in room</span>
       </div>
       <div className="chat-message-list" role="log" aria-live="polite" aria-relevant="additions text">
+        {hasOlderRoomMessages&&<button className="chat-load-older" type="button" onClick={loadOlderRoomMessages} disabled={loadingOlderMessages}>{loadingOlderMessages?<><LoaderCircle className="spin" size={14}/> Loading earlier messages…</>:<>Load earlier messages</>}</button>}
         {roomMessages.length===0
           ? <div className="chat-empty"><span>✦</span><b>Your room, your conversation</b><small>Say hi and get the game started.</small></div>
           : roomMessages.map(message=>{

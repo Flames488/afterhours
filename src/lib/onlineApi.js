@@ -129,15 +129,21 @@ export async function fetchRoomQuestions(roomId) {
   if (error) throw error;
   return data || [];
 }
-export async function fetchRoomChatMessages(roomId) {
+export async function fetchRoomChatMessages(roomId, { before = null, limit = 50 } = {}) {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { data, error } = await supabase
+  const pageSize = Math.min(Math.max(Number.isInteger(limit) ? limit : 50, 1), 100);
+  let query = supabase
     .from('room_chat_messages')
     .select('id,room_id,sender_user_id,message_text,created_at,edited_at,deleted_at,message_type,media_path,media_mime_type')
-    .eq('room_id', roomId)
-    .order('created_at', { ascending: true });
+    .eq('room_id', roomId);
+  if (before) query = query.lt('created_at', before);
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .limit(pageSize + 1);
   if (error) throw error;
-  return Promise.all((data || []).map(async message => {
+  const rows = data || [];
+  const hasMore = rows.length > pageSize;
+  const messages = await Promise.all(rows.slice(0, pageSize).reverse().map(async message => {
     if (!message.media_path) return message;
     const cachedUrl = getCachedRoomChatMediaUrl(message.media_path);
     if (cachedUrl) return { ...message, media_url: cachedUrl };
@@ -151,13 +157,16 @@ export async function fetchRoomChatMessages(roomId) {
     cacheRoomChatMediaUrl(message.media_path, signed.signedUrl, Date.now() + 60 * 60 * 1000);
     return { ...message, media_url: signed.signedUrl };
   }));
+  return { messages, hasMore };
 }
-export async function fetchRoomChatReadReceipts(roomId) {
+export async function fetchRoomChatReadReceipts(roomId, messageIds) {
   if (!supabase) throw new Error('Supabase is not configured.');
+  if (!messageIds.length) return [];
   const { data, error } = await supabase
     .from('room_chat_read_receipts')
     .select('message_id,reader_user_id,read_at')
-    .eq('room_id', roomId);
+    .eq('room_id', roomId)
+    .in('message_id', messageIds);
   if (error) throw error;
   return data || [];
 }
