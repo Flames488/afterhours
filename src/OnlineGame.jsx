@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, RefreshCw, Send, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
@@ -8,7 +8,7 @@ import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
 import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
-import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './lib/roomInput';
+import { createRoomInviteUrl, normalizeRoomCode, readRoomInvite, validateDisplayName, validateRoomCode } from './lib/roomInput';
 import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
 
@@ -171,6 +171,16 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   }, [roomId]);
 
   useEffect(() => {
+    const invite = readRoomInvite(window.location.search);
+    if (invite) {
+      setCode(invite.code);
+      if (invite.error) setError(`This room invite is invalid. ${invite.error}`);
+      else setNotice('Room invite loaded. Enter your name to join.');
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('join');
+      window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      return;
+    }
     try { const saved = JSON.parse(localStorage.getItem('afterhours-online-room') || 'null'); if(saved?.roomId){setRoomId(saved.roomId);setRoomCode(saved.roomCode || '');} } catch {}
   }, []);
 
@@ -455,6 +465,29 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setScreen('game');
   },'Game started.','start');
   const copy = async () => { try { await navigator.clipboard.writeText(roomCode); setNotice('Room code copied.'); } catch { setNotice(`Share this code: ${roomCode}`); } };
+  const shareRoomInvite = async () => {
+    try {
+      const inviteUrl = createRoomInviteUrl(window.location.href, room?.code || roomCode);
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'Join my Afterhours room',
+            text: 'Join my Truth or Dare room.',
+            url: inviteUrl,
+          });
+          setNotice('Room invite shared.');
+          return;
+        } catch (shareError) {
+          if (shareError?.name === 'AbortError') return;
+        }
+      }
+      if (!navigator.clipboard?.writeText) throw new Error('Link sharing is unavailable in this browser.');
+      await navigator.clipboard.writeText(inviteUrl);
+      setNotice('Invite link copied. Send it to your players to join.');
+    } catch (shareError) {
+      setError(friendlyError(shareError));
+    }
+  };
 
   const getPrompt = async (type,category) => {
     if(!myTurn){setError('It is not your turn yet.');return;}
@@ -482,6 +515,10 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const open400Questions = async event => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
+    if (room?.status !== 'playing') {
+      setError('Start the game before opening 400 Questions.');
+      return;
+    }
     setQuestionSearch('');
     try {
       const saved = JSON.parse(localStorage.getItem('afterhours-numbered-selection') || 'null');
@@ -860,7 +897,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
     {notice&&<div className="inline-note" role="status"><Check size={15}/>{notice}</div>}
     {screen==='entry' && <>
-      <h2>Online rooms</h2><p className="muted">Create a private room or join with a code. No account is needed.</p>
+      <h2>Online rooms</h2><p className="muted">Create a private room and invite players with a link or code. No account is needed.</p>
       <form className="room-entry-form" onSubmit={handleRoomEntrySubmit}>
       <label className="field-label" htmlFor="online-player-name">YOUR DISPLAY NAME</label><input id="online-player-name" value={name} maxLength={18} onChange={e=>setName(e.target.value)} placeholder="Enter your name" autoComplete="nickname" required/>
       <label className="field-label">CHOOSE AN AVATAR</label><div className="avatar-options online-avatars">{avatars.map(a=><button type="button" key={a} className={avatar===a?'selected':''} onClick={()=>setAvatar(a)} aria-label={`Choose ${a} avatar`}>{a}</button>)}</div>
@@ -882,8 +919,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       {host&&<button className="secondary-btn full" disabled={loading||players.length<2||players.some(p=>!p.is_ready)} onClick={doStart}>{loadingAction==='start'?<><LoaderCircle className="spin" size={16}/> Starting…</>:<><RefreshCw size={16}/> Start game</>}</button>}
       {host&&<button className="secondary-btn full end-room-btn" disabled={loading} onClick={()=>run(async()=>{await endRoom(roomId);await refresh();setScreen('finished');},'Room ended.')}>End room</button>}
       {!host&&<p className="tiny-note">The host can start when everyone is ready.</p>}
+      <button className="secondary-btn full room-invite-btn" type="button" onClick={shareRoomInvite}><Share2 size={17}/> Share invite link</button>
       <button className="secondary-btn full qa-open-button" onClick={openChat}><MessageCircle size={17}/> Open room chat{unreadRoomMessages>0&&<span className="ready-tag" aria-label={`${unreadRoomMessages} unread messages`}>{unreadRoomMessages} new</span>}</button>
-      <button className="secondary-btn full" onClick={(event)=>open400Questions(event)}>400 Questions <ArrowRight size={16}/></button>
+      <p className="tiny-note">400 Questions unlocks after the host starts gameplay.</p>
     </>}
     {screen==='finished' && <><h2>This room<br/><span>has ended.</span></h2><p className="muted">The host ended this session. You can return to the home screen.</p><button className="primary-btn full" onClick={exitRoom}>Exit room <ArrowRight size={16}/></button></>}
     {screen==='game' && room && <>
@@ -970,6 +1008,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
         )
       ) : (
         <>
+          {questionSession?.state==='selecting'&&(questionSession.used_question_numbers||[]).length===0&&<p className="tiny-note">The host asks first; turns then pass to the next player.</p>}
           <p className="muted">{questionSession?.next_user_id===userId?'It is your turn to choose a question and a player.':'Waiting for the current asker to choose.'}</p>
           {questionSession?.next_user_id===userId&&<>
             <label className="field-label" htmlFor={automaticQuestionRecipientId ? undefined : 'question-answerer'}>PLAYER TO ANSWER</label>

@@ -15,6 +15,23 @@ export function validateRoomCode(value) {
   return '';
 }
 
+export function readRoomInvite(search) {
+  const params = new URLSearchParams(search);
+  if (!params.has('join')) return null;
+  const code = normalizeRoomCode(params.get('join'));
+  return { code, error: validateRoomCode(code) };
+}
+
+export function createRoomInviteUrl(currentUrl, roomCode) {
+  const codeError = validateRoomCode(roomCode);
+  if (codeError) throw new Error(codeError);
+  const inviteUrl = new URL(currentUrl);
+  inviteUrl.search = '';
+  inviteUrl.hash = '';
+  inviteUrl.searchParams.set('join', normalizeRoomCode(roomCode));
+  return inviteUrl.toString();
+}
+
 export function validateDisplayName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
   if (!name) return 'Enter a display name to continue.';

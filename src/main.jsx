@@ -8,6 +8,7 @@ import PwaControls from './PwaControls';
 import promptLibrary from './data/prompts.json';
 import { nextPlayerIndex, pickUnusedPrompt, validateCustomPrompt } from './lib/gameEngine';
 import { getLocalConversation, validateChatMessage } from './lib/localChat';
+import { readRoomInvite } from './lib/roomInput';
 import questionBankSource from './data/questions400.json';
 import { acceptLocalNumberedHandoff, chooseLocalNumberedQuestion, createLocalNumberedSession, getLocalNumberedReplyForNextAsker, submitLocalNumberedAnswer, submitLocalNumberedReply, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
 
@@ -69,6 +70,10 @@ function App(){
     if(saved.page && ['handoff','game','categories','challenge','local-chat-handoff','numbered-400'].includes(saved.page)) setPage(saved.page);
    }
   }catch{}
+  if(readRoomInvite(window.location.search)){
+   setMode('online');
+   setPage('online');
+  }
   setHydrated(true);
  },[]);
  useEffect(()=>{

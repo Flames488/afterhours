@@ -48,17 +48,17 @@ npm run preview
 npm test
 ```
 
-The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty categories, custom prompt validation, room-code validation, Ask Anything input validation, and local-chat validation/thread filtering.
+The test suite covers turn rotation, prompt no-repeat/fallback behavior, empty categories, custom prompt validation, room-code and invite-link validation, Ask Anything input validation, and local-chat validation/thread filtering.
 
 ## Features
 - **Pass & Play:** local-only game flow, 2–10 players, handoff, categories, prompt no-repeat protection, skip, custom prompts and optional adult content.
 - **Room chat:** online room chat has typing indicators, read receipts, quick emoji reactions during a turn, photo and voice-note sharing, capture-shortcut alerts, live updates, and polling recovery. Requires migrations 004, 008, and 009. Media is stored privately, photos are limited to 5 MB, and voice notes are limited to 60 seconds and 8 MB. Web browsers cannot reliably detect operating-system screenshots or screen recordings, so capture alerts are best-effort and may not appear.
 - **Pass & Play chat:** compose a local message for a selected player, use a private handoff gate, and reply in a thread without Supabase.
 - **Pass & Play controls:** Exit and Restart are distinct and require confirmation. Active local state and chat are cleared on exit.
-- **Online:** create/join private 8-character rooms, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.
+- **Online:** create/join private 8-character rooms using a code or shareable invite link, guest names/avatars, ready lobby, host start, synchronized turn/prompt state, custom room prompts, room-level adult/custom settings, realtime updates and polling fallback for reconnects.
 - **Prompt content:** integrated curated library (now 119 truths and 83 dares); the new truths are a safe subset of the additional list supplied by the owner.
 - **PWA:** production builds include an installable manifest, icons, offline app-shell caching for Pass & Play, and user-approved service-worker updates. Offline behavior is still subject to the browser verification documented in `TESTING_REPORT.md`.
-- **Numbered 400-question session:** not included yet. The supplied 402-item text has duplicate numbering and an incomplete final item; do not treat it as a complete 400-question bank. Add the owner's approved complete file before implementing this separate mode.
+- **Numbered 400 Questions:** available after the host starts gameplay. The host asks first, then asker/answerer turns alternate through question, answer, and optional reply.
 
 ## Important limitations / launch checklist
 - Guest identity is stored in the browser's Supabase Auth session. Clearing site data or changing browser/device loses that guest identity. Players should keep the same browser session to reconnect.
