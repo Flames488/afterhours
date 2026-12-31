@@ -14,6 +14,12 @@ export function getRoomScreenAfterRefresh(currentScreen, roomStatus) {
   return currentScreen;
 }
 
+export function getRoomBackScreen(roomStatus) {
+  if (roomStatus === 'waiting') return 'lobby';
+  if (roomStatus === 'finished') return 'finished';
+  return 'game';
+}
+
 export function getRoomPresenceUsers(presenceState, userId) {
   const presenceEntries = Object.values(presenceState || {})
     .flat()

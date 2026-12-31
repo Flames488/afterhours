@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   getAutomaticQuestionRecipient,
   getNumberedQuestionNotification,
+  getRoomBackScreen,
   getRoomPresenceUsers,
   getRoomScreenAfterRefresh,
 } from '../src/lib/onlineRoomState.js';
@@ -42,6 +43,12 @@ test('room refresh preserves active screens and moves the lobby into the game', 
   assert.equal(getRoomScreenAfterRefresh('chat', 'playing'), 'chat');
   assert.equal(getRoomScreenAfterRefresh('truth-categories', 'playing'), 'truth-categories');
   assert.equal(getRoomScreenAfterRefresh('400', 'finished'), 'finished');
+});
+
+test('room Back navigation stays on the finished screen after the host ends the room', () => {
+  assert.equal(getRoomBackScreen('waiting'), 'lobby');
+  assert.equal(getRoomBackScreen('playing'), 'game');
+  assert.equal(getRoomBackScreen('finished'), 'finished');
 });
 
 test('only the selected answerer receives the question notification', () => {

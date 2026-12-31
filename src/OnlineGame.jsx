@@ -8,7 +8,7 @@ import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
 import { getRoomNumberedReplyForRecipient, validateNumberedAnswer, validateNumberedQuestionBank } from './lib/questions400';
-import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
+import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoomBackScreen, getRoomScreenAfterRefresh } from './lib/onlineRoomState';
 import { createRoomInviteUrl, normalizeRoomCode, readRoomInvite, validateDisplayName, validateRoomCode } from './lib/roomInput';
 import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
@@ -301,7 +301,10 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       }
     };
     const onlineHandler = () => { setChatConnection('reconnecting'); load(); };
-    const offlineHandler = () => setChatConnection('offline');
+    const offlineHandler = () => {
+      setChatConnection('offline');
+      setOnlineChatUserIds([]);
+    };
     window.addEventListener('online', onlineHandler);
     window.addEventListener('offline', offlineHandler);
     load();
@@ -836,7 +839,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const handleRoomEntrySubmit = event => {
     event.preventDefault();
   };
-  const backToRoom = () => setScreen(room?.status === 'waiting' ? 'lobby' : 'game');
+  const backToRoom = () => setScreen(getRoomBackScreen(room?.status));
   const exitRoom = async () => {
     if (roomId) {
       const exited = await run(async () => {
@@ -991,7 +994,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     </>}
     {screen==='400' && replyForMe && <div className="numbered-message" role="status"><span>Reply from {players.find(player=>player.user_id===replyForMe.sender_user_id)?.display_name||'the original asker'}</span><p>{replyForMe.message_text}</p></div>}
     {screen==='400' && <>
-      <button className="back-link" onClick={()=>setScreen(room?.status==='waiting'?'lobby':'game')}><ArrowLeft size={15}/> Back to room</button>
+      <button className="back-link" onClick={backToRoom}><ArrowLeft size={15}/> Back to room</button>
       <div className="numbered-heading"><div><div className="step-label">400 QUESTIONS</div><h2>Ask. Answer. Reply.</h2></div>{host&&numberedBank.valid&&<button className="text-btn" type="button" onClick={restart400} disabled={loading}><RefreshCw size={15}/> Restart</button>}</div>
       {!numberedBank.valid ? (
         <div className="qa-empty-state" role="status">

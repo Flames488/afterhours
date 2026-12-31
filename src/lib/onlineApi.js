@@ -1,7 +1,7 @@
 import { ensureGuestSession, rpc, supabase } from './supabase';
 import { normalizeRoomCode, validateDisplayName, validateRoomCode } from './roomInput';
 import { isRoomReaction } from './roomReactions';
-import { getRoomChatMediaExtension, roomChatMediaBucket, validateRoomChatMedia } from './roomChatMedia';
+import { cacheRoomChatMediaUrl, getCachedRoomChatMediaUrl, getRoomChatMediaExtension, roomChatMediaBucket, validateRoomChatMedia } from './roomChatMedia';
 import { getRoomPresenceUsers } from './onlineRoomState';
 
 export async function createRoom({ name, avatar, allowAdult = false, allowCustom = true }) {
@@ -118,10 +118,16 @@ export async function fetchRoomChatMessages(roomId) {
   if (error) throw error;
   return Promise.all((data || []).map(async message => {
     if (!message.media_path) return message;
+    const cachedUrl = getCachedRoomChatMediaUrl(message.media_path);
+    if (cachedUrl) return { ...message, media_url: cachedUrl };
     const { data: signed, error: signedUrlError } = await supabase.storage
       .from(roomChatMediaBucket)
       .createSignedUrl(message.media_path, 60 * 60);
-    if (signedUrlError) throw signedUrlError;
+    if (signedUrlError) {
+      console.error('Could not create a signed URL for a room chat attachment:', signedUrlError);
+      return { ...message, media_url: null };
+    }
+    cacheRoomChatMediaUrl(message.media_path, signed.signedUrl, Date.now() + 60 * 60 * 1000);
     return { ...message, media_url: signed.signedUrl };
   }));
 }

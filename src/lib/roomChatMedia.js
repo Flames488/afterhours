@@ -2,13 +2,34 @@ export const roomChatMediaBucket = 'room-chat-media';
 export const maxRoomChatImageBytes = 5 * 1024 * 1024;
 export const maxRoomChatAudioBytes = 8 * 1024 * 1024;
 
+const signedUrlCache = new Map();
+const signedUrlRefreshWindowMs = 60 * 1000;
+const maxCachedSignedUrls = 1000;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const audioTypes = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav']);
+
+export function getCachedRoomChatMediaUrl(path, now = Date.now()) {
+  const cached = signedUrlCache.get(path);
+  if (!cached) return null;
+  if (cached.expiresAt - now <= signedUrlRefreshWindowMs) {
+    signedUrlCache.delete(path);
+    return null;
+  }
+  return cached.url;
+}
+
+export function cacheRoomChatMediaUrl(path, url, expiresAt) {
+  signedUrlCache.set(path, { url, expiresAt });
+  if (signedUrlCache.size > maxCachedSignedUrls) {
+    signedUrlCache.delete(signedUrlCache.keys().next().value);
+  }
+}
 
 export function validateRoomChatMedia(file, type) {
   if (!file || typeof file.type !== 'string' || !Number.isFinite(file.size)) {
     return 'Choose a valid image or audio file.';
   }
+  if (file.size < 1) return 'That attachment is empty. Choose another file.';
 
   if (type === 'image') {
     if (!imageTypes.has(file.type)) return 'Choose a JPEG, PNG, WebP, or GIF image.';
