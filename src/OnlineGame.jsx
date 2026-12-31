@@ -94,6 +94,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const submitReplyInFlight = useRef(false);
   const chatNotificationsInitialized = useRef(false);
   const lastQuestionNotificationKey = useRef('');
+  const chatInputRef = useRef(null);
   const chatImageInputRef = useRef(null);
   const chatCameraInputRef = useRef(null);
   const pendingChatMediaUrlRef = useRef(null);
@@ -118,6 +119,14 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   useEffect(() => {
     if (settingsRequested) setSettingsOpen(true);
   }, [settingsRequested]);
+
+  useEffect(() => {
+    if (screen !== 'chat' || !chatInputRef.current) return;
+    const input = chatInputRef.current;
+    input.style.height = 'auto';
+    const maxHeight = Number.parseFloat(window.getComputedStyle(input).maxHeight);
+    input.style.height = `${Math.min(input.scrollHeight, Number.isFinite(maxHeight) ? maxHeight : input.scrollHeight)}px`;
+  }, [chatDraft, screen]);
 
   const closeSettings = () => {
     setSettingsOpen(false);
@@ -1199,7 +1208,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       </section>}
       <form className="chat-compose" onSubmit={sendChat}>
         <label className="sr-only" htmlFor="room-chat-input">Write a message</label>
-        <textarea id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit" disabled={Boolean(pendingChatMedia)||chatMediaUploading}/>
+        <textarea ref={chatInputRef} id="room-chat-input" value={chatDraft} maxLength={1000} onChange={event=>updateChatDraft(event.target.value)} placeholder="Message the room…" aria-describedby="chat-message-limit" disabled={Boolean(pendingChatMedia)||chatMediaUploading}/>
         <input ref={chatImageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleChatImageSelection} aria-label="Choose a photo"/>
         <input ref={chatCameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" onChange={handleChatImageSelection} aria-label="Take a snap"/>
         <div className="chat-compose-footer chat-media-footer">

@@ -298,6 +298,15 @@ button,input,textarea,select{min-width:0}
 .chat-privacy-note svg{flex:0 0 14px;color:#bba2ef}
 @media(max-width:760px){.chat-room-panel{padding:16px 13px;gap:12px}.chat-room-panel .chat-message-list{min-height:260px;max-height:calc(100dvh - 330px)}}
 @media(max-width:420px){.chat-room-panel .chat-message-list{max-height:calc(100dvh - 345px)}.chat-room-identity small{font-size:9px}.chat-connection{padding:6px 8px}}
+@media(max-width:760px){
+  .chat-room-panel .chat-compose{grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px}
+  .chat-room-panel .chat-compose textarea{grid-column:1;grid-row:1;width:100%;min-height:128px;max-height:220px;padding:12px;font-size:16px;line-height:1.5;overflow-y:auto;border:1px solid #ffffff1b;border-radius:14px;background:#100d18}
+  .chat-room-panel .chat-compose textarea:focus{border:1px solid #a78bfa99}
+  .chat-room-panel .chat-compose-footer small{grid-column:1;grid-row:2}
+  .chat-room-panel .chat-media-actions{grid-column:1;grid-row:3;width:100%;justify-content:flex-start;gap:8px}
+  .chat-room-panel .chat-media-actions .chat-media-btn{width:42px;height:42px}
+  .chat-room-panel .chat-media-actions .primary-btn{margin-left:auto}
+}
 @media(prefers-reduced-motion:reduce){.typing-dots i,.chat-media-btn.recording{animation:none}}
 
 .notification-center{position:relative}
