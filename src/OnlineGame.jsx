@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Camera, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, Clock3, Copy, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Pencil, Plus, QrCode, RefreshCw, Send, Share2, ShieldCheck, Square, Users, Wifi, WifiOff, X, PartyPopper, LogOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import prompts from './data/prompts.json';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { addRoomPrompt, advanceTurn, createRoom, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
+import { addRoomPrompt, advanceTurn, createRoom, editRoomChatMessage, endRoom, fetchRoom, fetchRoomChatMessages, fetchRoomChatReadReceipts, markRoomChatMessagesRead, joinRoom, removePlayer, selectPrompt, sendRoomChatMessage, sendRoomChatMediaMessage, setReady, setAdultConsent, startRoom, subscribeRoom, subscribeRoomChat, subscribe400Questions, updateRoomSettings, leaveRoom, getOrCreate400QuestionSession, restart400QuestionSession, select400Question, submit400Answer, submit400Reply, skip400Question, fetch400QuestionState } from './lib/onlineApi';
 import { validateCustomPrompt } from './lib/gameEngine';
 import { validateChatMessage } from './lib/localChat';
 import questionBankSource from './data/questions400.json';
@@ -12,6 +12,7 @@ import { getAutomaticQuestionRecipient, getNumberedQuestionNotification, getRoom
 import { createRoomInviteUrl, normalizeRoomCode, readRoomInvite, validateDisplayName, validateRoomCode } from './lib/roomInput';
 import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
+import { canEditRoomChatMessage } from './lib/roomChatMessage';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -60,6 +61,9 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   const [captureNotice,setCaptureNotice] = useState(null);
   const [unreadRoomMessages,setUnreadRoomMessages] = useState(0);
   const [chatDraft,setChatDraft] = useState('');
+  const [editingMessageId,setEditingMessageId] = useState(null);
+  const [editDraft,setEditDraft] = useState('');
+  const [chatEditTime,setChatEditTime] = useState(Date.now());
   const [pendingChatMedia,setPendingChatMedia] = useState(null);
   const [chatMediaUploading,setChatMediaUploading] = useState(false);
   const [voiceRecording,setVoiceRecording] = useState(false);
@@ -120,11 +124,22 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
   };
 
   const me = players.find(p => p.user_id === userId);
+  const nextChatEditExpiry = roomMessages.reduce((earliest, message) => {
+    if (message.sender_user_id !== userId || message.message_type !== 'text') return earliest;
+    const expiry = new Date(message.created_at).getTime() + 15 * 60 * 1000;
+    return expiry > Date.now() && (earliest === null || expiry < earliest) ? expiry : earliest;
+  }, null);
   const host = room?.host_user_id === userId;
   const automaticQuestionRecipientId = getAutomaticQuestionRecipient(players, userId);
   const selectedQuestionRecipientId = automaticQuestionRecipientId || questionAnswerer;
   const currentPlayer = players.find(p => p.id === room?.current_player_id);
   const myTurn = currentPlayer?.user_id === userId;
+  useEffect(() => {
+    if (!nextChatEditExpiry) return undefined;
+    const timer = window.setTimeout(() => setChatEditTime(Date.now()), nextChatEditExpiry - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [nextChatEditExpiry]);
+
   const showRoomReaction = useCallback(({ emoji, user_id }) => {
     if (!isRoomReaction(emoji)) return null;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -414,6 +429,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setEditingMessageId(null);
+    setEditDraft('');
     clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
@@ -714,6 +731,33 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
       sendChatInFlight.current = false;
     }
   };
+  const startEditingMessage = message => {
+    if (!canEditRoomChatMessage(message, userId)) return;
+    setEditingMessageId(message.id);
+    setEditDraft(message.message_text);
+    setError('');
+    setNotice('');
+  };
+  const cancelEditingMessage = () => {
+    setEditingMessageId(null);
+    setEditDraft('');
+  };
+  const saveEditedMessage = async (event, message) => {
+    event.preventDefault();
+    const validationError = validateChatMessage(editDraft);
+    if (validationError) { setError(validationError); return; }
+    const updatedAt = await run(
+      () => editRoomChatMessage(message.id, editDraft.trim()),
+      'Message updated.',
+      'edit-message',
+    );
+    if (updatedAt) {
+      setRoomMessages(current => current.map(item => item.id === message.id
+        ? { ...item, message_text: editDraft.trim(), edited_at: updatedAt }
+        : item));
+      cancelEditingMessage();
+    }
+  };
   const clearPendingChatMedia = () => {
     if (pendingChatMediaUrlRef.current) URL.revokeObjectURL(pendingChatMediaUrlRef.current);
     pendingChatMediaUrlRef.current = null;
@@ -866,6 +910,8 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     setPlayers([]);
     setCustom([]);
     setRoomMessages([]);
+    setEditingMessageId(null);
+    setEditDraft('');
     clearRoomReactions();
     setChatReadReceipts([]);
     setTypingUserIds([]);
@@ -1088,9 +1134,21 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
                     ? message.media_url
                       ? <audio className="chat-audio" controls preload="metadata" src={message.media_url}>Your browser cannot play this voice note.</audio>
                       : <p>Voice note unavailable</p>
-                    : <p>{message.message_text}</p>}
+                    : editingMessageId===message.id
+                      ? <form className="chat-edit-form" onSubmit={event=>saveEditedMessage(event,message)}>
+                        <label className="sr-only" htmlFor={`edit-room-message-${message.id}`}>Edit your message</label>
+                        <textarea id={`edit-room-message-${message.id}`} value={editDraft} maxLength={1000} autoFocus onChange={event=>setEditDraft(event.target.value)} />
+                        <div className="chat-edit-actions">
+                          <small>{editDraft.length}/1000</small>
+                          <button className="secondary-btn" type="button" onClick={cancelEditingMessage} disabled={loadingAction==='edit-message'}>Cancel</button>
+                          <button className="primary-btn" type="submit" disabled={loadingAction==='edit-message'||!editDraft.trim()}>{loadingAction==='edit-message'?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>} Save</button>
+                        </div>
+                      </form>
+                      : <p>{message.message_text}</p>}
                 <div className="chat-message-meta">
                   <time dateTime={message.created_at}>{Number.isNaN(timestamp.getTime())?'Just now':timestamp.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>
+                  {message.edited_at&&<small className="chat-edited-label">Edited</small>}
+                  {sentByMe&&editingMessageId!==message.id&&canEditRoomChatMessage(message,userId,chatEditTime)&&<button className="chat-edit-btn" type="button" onClick={()=>startEditingMessage(message)} aria-label="Edit message" title="Edit message"><Pencil size={12}/></button>}
                   {sentByMe&&seenBy.length>0&&<span className="chat-read-receipt" title={`Seen by ${seenNames.join(', ')||'a room player'}`}><Check size={12}/><Check size={12}/><small>{seenNames.length===1?`Seen by ${seenNames[0]}`:seenNames.length>1?`Seen by ${seenNames.length}`:'Seen'}</small></span>}
                 </div>
               </div>

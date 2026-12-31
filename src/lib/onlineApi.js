@@ -51,6 +51,12 @@ export async function sendRoomChatMessage(roomId, messageText) {
     p_message_text: messageText,
   });
 }
+export async function editRoomChatMessage(messageId, messageText) {
+  return rpc('edit_room_chat_message', {
+    p_message_id: messageId,
+    p_message_text: messageText,
+  });
+}
 export async function sendRoomChatMediaMessage(roomId, type, file) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const validationError = validateRoomChatMedia(file, type);
@@ -112,7 +118,7 @@ export async function fetchRoomChatMessages(roomId) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase
     .from('room_chat_messages')
-    .select('id,room_id,sender_user_id,message_text,created_at,message_type,media_path,media_mime_type')
+    .select('id,room_id,sender_user_id,message_text,created_at,edited_at,message_type,media_path,media_mime_type')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
   if (error) throw error;
@@ -201,7 +207,7 @@ export function subscribeRoomChat(roomId, { onChange, onStatus = () => {}, onTyp
   const channel = supabase.channel(`room-chat-${roomId}`, {
     config: { private: true, presence: { key: `${userId}:${Math.random().toString(36).slice(2)}` } },
   })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_chat_messages', filter: `room_id=eq.${roomId}` }, onChange)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_chat_read_receipts', filter: `room_id=eq.${roomId}` }, onChange)
     .on('presence', { event: 'sync' }, () => {
       const { onlineUserIds, typingUserIds } = getRoomPresenceUsers(channel.presenceState(), userId);
