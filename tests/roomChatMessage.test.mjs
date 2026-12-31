@@ -11,6 +11,10 @@ const deletionMigration = await readFile(
   new URL('../supabase/migrations/20261231001100_room_chat_message_deletions.sql', import.meta.url),
   'utf8',
 );
+const editGuardMigration = await readFile(
+  new URL('../supabase/migrations/20261231001200_prevent_editing_deleted_messages.sql', import.meta.url),
+  'utf8',
+);
 
 const message = overrides => ({
   message_type: 'text',
@@ -29,6 +33,7 @@ test('only the author can edit a text message within the edit window', () => {
 
 test('attachments and invalid timestamps are not editable', () => {
   assert.equal(canEditRoomChatMessage(message({ message_type: 'image' }), 'player-a', 1_000_001), false);
+  assert.equal(canEditRoomChatMessage(message({ deleted_at: new Date(1_000_001).toISOString() }), 'player-a', 1_000_001), false);
   assert.equal(canEditRoomChatMessage(message({ created_at: 'invalid' }), 'player-a', 1_000_001), false);
 });
 
@@ -52,4 +57,8 @@ test('database deletion RPC retains a tombstone, clears content, and restricts d
   assert.match(deletionMigration, /returns text/i);
   assert.match(deletionMigration, /revoke execute on function public\.delete_room_chat_message\(uuid\) from public, anon/i);
   assert.match(deletionMigration, /grant execute on function public\.delete_room_chat_message\(uuid\) to authenticated/i);
+});
+
+test('database rejects edits to deleted messages', () => {
+  assert.match(editGuardMigration, /v_message\.deleted_at is not null[\s\S]*Deleted messages cannot be edited/i);
 });
