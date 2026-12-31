@@ -9,6 +9,7 @@ import {
   chooseLocalNumberedQuestion,
   createLocalNumberedSession,
   getLocalNumberedReplyForNextAsker,
+  getNumberedQuestionStatus,
   getRoomNumberedReplyForRecipient,
   submitLocalNumberedAnswer,
   submitLocalNumberedReply,
@@ -89,9 +90,9 @@ test('400 Questions bank rejects missing, misnumbered, duplicate, and incomplete
   assert.match(validateNumberedQuestionBank({ version: 1, questions: fixture.map((item, index) => index === 5 ? { ...item, text: '  ' } : item) }).error, /Question 6/);
 });
 
-test('local numbered questions rotate, retain used questions, and gate answer/reply handoffs', () => {
+test('local numbered questions allow repeats, retain unique progress, and gate answer/reply handoffs', () => {
   let session = createLocalNumberedSession(3);
-  session = chooseLocalNumberedQuestion(session, 17, 1, 3);
+  session = chooseLocalNumberedQuestion(session, 17, 1, 3, '2026-03-01T10:00:00.000Z');
   assert.deepEqual(session.usedQuestionNumbers, [17]);
   assert.equal(session.handoff, 'answerer');
   session = acceptLocalNumberedHandoff(session);
@@ -102,7 +103,12 @@ test('local numbered questions rotate, retain used questions, and gate answer/re
   assert.equal(session.nextAskerIndex, 1);
   assert.equal(session.history[0].questionNumber, 17);
   assert.equal(session.handoff, 'next');
-  assert.throws(() => chooseLocalNumberedQuestion(session, 17, 0, 3), /already used/i);
+  session = acceptLocalNumberedHandoff(session);
+  session = chooseLocalNumberedQuestion(session, 17, 2, 3, '2026-03-01T10:10:00.000Z');
+  assert.deepEqual(session.usedQuestionNumbers, [17]);
+  assert.equal(session.askedQuestionAt[17], '2026-03-01T10:10:00.000Z');
+  assert.equal(getNumberedQuestionStatus(session.askedQuestionAt[17], Date.parse('2026-03-01T10:10:00.001Z')), 'recent');
+  assert.equal(getNumberedQuestionStatus(session.askedQuestionAt[17], Date.parse('2026-03-01T10:15:00.000Z')), 'older');
   assert.equal(validateNumberedAnswer('  '), 'Write an answer before sending.');
 });
 

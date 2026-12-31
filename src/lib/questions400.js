@@ -1,5 +1,13 @@
 export const NUMBERED_QUESTION_COUNT = 400;
 export const MAX_QUESTION_ANSWER_LENGTH = 1000;
+export const RECENT_NUMBERED_QUESTION_MS = 5 * 60 * 1000;
+
+export function getNumberedQuestionStatus(askedAt, now = Date.now(), previouslyAsked = false) {
+  if (!askedAt) return previouslyAsked ? 'older' : 'unasked';
+  const timestamp = typeof askedAt === 'number' ? askedAt : Date.parse(askedAt);
+  if (!Number.isFinite(timestamp)) return previouslyAsked ? 'older' : 'unasked';
+  return Math.max(0, now - timestamp) < RECENT_NUMBERED_QUESTION_MS ? 'recent' : 'older';
+}
 
 export function validateNumberedQuestionBank(source) {
   if (!source || typeof source !== 'object' || source.version !== 1 || !Array.isArray(source.questions)) {
@@ -34,6 +42,7 @@ export function createLocalNumberedSession(playerCount) {
     version: 1,
     phase: 'selecting',
     usedQuestionNumbers: [],
+    askedQuestionAt: {},
     nextAskerIndex: 0,
     questionNumber: null,
     askerIndex: null,
@@ -52,19 +61,21 @@ export function validateNumberedAnswer(value) {
   return '';
 }
 
-export function chooseLocalNumberedQuestion(session, questionNumber, answererIndex, playerCount) {
+export function chooseLocalNumberedQuestion(session, questionNumber, answererIndex, playerCount, askedAt = new Date().toISOString()) {
   if (session?.phase !== 'selecting') throw new Error('This session is not ready for a question.');
   if (!Number.isInteger(questionNumber) || questionNumber < 1 || questionNumber > NUMBERED_QUESTION_COUNT) {
     throw new Error('Choose a question numbered 1–400.');
   }
-  if (session.usedQuestionNumbers.includes(questionNumber)) throw new Error('That question was already used in this session.');
   if (!Number.isInteger(answererIndex) || answererIndex < 0 || answererIndex >= playerCount || answererIndex === session.nextAskerIndex) {
     throw new Error('Choose a different player to answer.');
   }
   return {
     ...session,
     phase: 'answering',
-    usedQuestionNumbers: [...session.usedQuestionNumbers, questionNumber],
+    usedQuestionNumbers: session.usedQuestionNumbers.includes(questionNumber)
+      ? session.usedQuestionNumbers
+      : [...session.usedQuestionNumbers, questionNumber],
+    askedQuestionAt: { ...(session.askedQuestionAt || {}), [questionNumber]: askedAt },
     questionNumber,
     askerIndex: session.nextAskerIndex,
     answererIndex,

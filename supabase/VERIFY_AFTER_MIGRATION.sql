@@ -5,6 +5,28 @@ where table_schema = 'public'
   and table_name in ('game_rooms','game_players','game_custom_prompts','room_questions','room_chat_messages','room_400_question_sessions','room_400_question_messages')
 order by table_name;
 
+select exists (
+  select 1
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'room_400_question_sessions'
+    and column_name = 'asked_question_at'
+) as numbered_question_timestamps_available;
+
+select exists (
+  select 1
+  from pg_constraint constraint_row
+  where constraint_row.conrelid = 'public.room_400_question_messages'::regclass
+    and constraint_row.contype = 'u'
+    and (
+      select array_agg(attribute_row.attname::text order by key_column.ordinality)
+      from unnest(constraint_row.conkey) with ordinality as key_column(attnum, ordinality)
+      join pg_attribute attribute_row
+        on attribute_row.attrelid = constraint_row.conrelid
+       and attribute_row.attnum = key_column.attnum
+    ) = array['session_id', 'question_number', 'message_kind']::text[]
+) as repeated_question_messages_still_blocked;
+
 select schemaname, tablename, rowsecurity
 from pg_tables
 where schemaname = 'public'

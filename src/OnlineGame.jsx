@@ -14,6 +14,7 @@ import { isRoomReaction, roomReactionEmojis } from './lib/roomReactions';
 import { getRoomChatMediaExtension, validateRoomChatMedia } from './lib/roomChatMedia';
 import { canEditRoomChatMessage } from './lib/roomChatMessage';
 import { mergeRoomChatMessages, mergeRoomChatReadReceipts } from './lib/roomChatHistory';
+import NumberedQuestionPicker from './NumberedQuestionPicker';
 
 const avatars = ['🦊','🐼','🐸','🐯','🐨','🐙','🦄','🐻','🐵','🐧','🐺','🐰'];
 const truthCategories = Object.keys(prompts.truth);
@@ -571,7 +572,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     if(result !== undefined){setCustomText('');setCustomOpen(false);}
   };
 
-  const numberedBank = validateNumberedQuestionBank(questionBankSource);
+  const numberedBank = useMemo(() => validateNumberedQuestionBank(questionBankSource), []);
 
   const open400Questions = async event => {
     event?.preventDefault?.();
@@ -1047,7 +1048,7 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
     return counts;
   }, {});
 
-  return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''}`}>
+  return <section className={`panel narrow online-live ${screen==='chat'?'chat-room-panel':''} ${screen==='400'?'numbered-session-panel':''}`}>
     <button className="back-link" onClick={()=>roomId?backToRoom():onBack()}><ArrowLeft size={16}/> Back</button>
     <div className="online-heading-row"><div className="step-label"><Globe2 size={13}/> ONLINE MULTIPLAYER <span>· PRIVATE ROOMS</span></div>{roomId&&screen!=='finished'&&<div className="online-heading-actions"><button className="text-btn" type="button" onClick={()=>setNotificationMuted(value=>!value)} aria-pressed={notificationMuted}>{notificationMuted?'Sound off':'Sound on'}</button><button className="text-btn leave-game-btn" type="button" onClick={()=>setLeaveConfirm(true)}><LogOut size={14}/> Exit room</button></div>}</div>
     {error&&<div className="error-note" role="alert"><X size={15}/>{error}</div>}
@@ -1185,7 +1186,16 @@ export default function OnlineGame({ onBack, settingsRequested = false, onSettin
               </select>
             )}
             {selectedQuestionNumber&&<div className="selected-question-confirmation"><div><span>QUESTION {selectedQuestionNumber}</span><h3>{numberedBank.questions[selectedQuestionNumber-1]?.text}</h3></div><div className="selected-question-actions"><button className="secondary-btn" type="button" onClick={()=>{setSelectedQuestionNumber(null);try{localStorage.removeItem("afterhours-numbered-selection")}catch{}}} disabled={loading}>Cancel</button><button className="primary-btn" type="button" onClick={sendSelectedNumberedQuestion} disabled={loading||!selectedQuestionRecipientId}>{loadingAction==='send-question'?<><LoaderCircle className="spin" size={16}/> Sending…</>: 'Send question'}</button></div></div>}
-            <div className="question-directory-search"><label className="field-label" htmlFor="online-question-directory-search">SEARCH QUESTIONS</label><input id="online-question-directory-search" value={questionSearch} onChange={e=>setQuestionSearch(e.target.value)} placeholder="Search or enter 1–400"/></div><div className="numbered-grid">{numberedBank.questions.filter(question=>question.text.toLowerCase().includes(questionSearch.toLowerCase())||String(question.number).includes(questionSearch)).map(question=><button type="button" key={question.number} className={`numbered-question-btn ${(questionSession?.used_question_numbers||[]).includes(question.number)?'used':''}`} disabled={(questionSession?.used_question_numbers||[]).includes(question.number)} onClick={()=>stageNumberedQuestion(question.number)}><span>{question.number}</span><small>{(questionSession?.used_question_numbers||[]).includes(question.number)?'Used':question.text}</small></button>)}</div>
+            <NumberedQuestionPicker
+              questions={numberedBank.questions}
+              askedQuestionAt={questionSession?.asked_question_at}
+              askedQuestionNumbers={questionSession?.used_question_numbers}
+              selectedNumber={selectedQuestionNumber}
+              onSelect={stageNumberedQuestion}
+              searchTerm={questionSearch}
+              onSearchChange={setQuestionSearch}
+              searchId="online-numbered-question-search"
+            />
           </>}
         </>
       )}
